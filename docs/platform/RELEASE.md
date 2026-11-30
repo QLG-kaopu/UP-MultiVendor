@@ -21,7 +21,7 @@
 | 应用启动 | 选择模型包和设备（`--device cpu` 或对应运行时的 `cuda:0`）。每个 worker 加载一次。 |
 | 单次请求 | 传入图片；检测可覆盖 `confidence`。原图左上角为坐标原点，`xyxy` 为像素，不是 COCO 的 `xywh`。类别采用上表对应的约定。 |
 
-提供[推理镜像构建文件](../../deploy/yolo26/Dockerfile)。使用团队批准的、已带匹配 Torch 与 TorchVision 的 Python 3.10/3.11 Linux 基础镜像；`TORCH_IMAGE` 使用不可变 digest。构建不安装 CUDA/MACA、不拉训练代码或模型。镜像构建文件不等于已验收的镜像 digest。
+提供[推理镜像构建文件](../../deploy/yolo26/Dockerfile)。使用团队批准且已带匹配 Torch 与 TorchVision 的 Linux 基础镜像；`TORCH_IMAGE` 使用不可变 digest。构建阶段将三项应用依赖安装到 `/opt/up-predict`，不要求运行账户有可写 HOME；最终镜像沿用厂商默认用户和 Torch，不安装 CUDA/MACA、不拉训练代码或模型。镜像构建文件不等于已验收的镜像 digest。
 
 ```sh
 docker build -f deploy/yolo26/Dockerfile --build-arg TORCH_IMAGE="$TORCH_IMAGE" -t up-yolo26-predict .
