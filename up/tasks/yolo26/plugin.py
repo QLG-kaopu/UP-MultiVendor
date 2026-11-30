@@ -3,7 +3,6 @@
 import json
 import math
 import os
-from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 
@@ -152,12 +151,9 @@ class OfficialYOLO26:
             json.dump(metadata, stream, indent=2)
         return metadata
 
-    @contextmanager
-    def execution(self, purpose):
+    def configure_runtime(self, purpose):
         """Keep training eval on training runtime; bind standalone work to inference."""
         self.load()
-        import torchvision
-
         from up.runtime import setup_runtime
 
         config = deepcopy(self.config)
@@ -165,18 +161,6 @@ class OfficialYOLO26:
         self.runtime = setup_runtime(config, purpose=purpose)
         self.runtime.set_device(int(os.environ.get("LOCAL_RANK", "0")))
         self.runtime.configure_dnn(config["runtime"]["dnn"])
-        previous_nms = torchvision.ops.nms
-        if self.platform == "metax_cuda":
-            # set_device already requires the native MACA/cuBridge extension.
-            # End-to-end detection bypasses NMS; other official paths use this
-            # continuous-coordinate native binding, never the old Torch fallback.
-            from up.platform.metax_cuda.nms import nms
-
-            torchvision.ops.nms = nms
-        try:
-            yield
-        finally:
-            torchvision.ops.nms = previous_nms
 
     def train(self, data, weights, output, resume=False):
         """Run the untouched official trainer under externally launched torchrun."""
@@ -252,14 +236,14 @@ class OfficialYOLO26:
             expected_state.clear()
             self.runtime.configure_dnn(self.config["runtime"]["dnn"])
 
-        with self.execution("training"):
-            trainer = self.trainer_class()(overrides=options)
-            trainer.add_callback("on_pretrain_routine_end", prepared)
-            try:
-                trainer.train()
-            finally:
-                if torch.distributed.is_initialized():
-                    torch.distributed.destroy_process_group()
+        self.configure_runtime("training")
+        trainer = self.trainer_class()(overrides=options)
+        trainer.add_callback("on_pretrain_routine_end", prepared)
+        try:
+            trainer.train()
+        finally:
+            if torch.distributed.is_initialized():
+                torch.distributed.destroy_process_group()
         return trainer
 
     def validate(self, data, weights, output):
@@ -284,8 +268,8 @@ class OfficialYOLO26:
             project=str(output.parent),
             name=output.name,
         )
-        with self.execution("inference"):
-            return Validator(args=options, save_dir=output)()
+        self.configure_runtime("inference")
+        return Validator(args=options, save_dir=output)()
 
     def predict(self, images, weights, output):
         """Use official preprocessing/postprocessing and stream saved predictions."""
@@ -295,28 +279,22 @@ class OfficialYOLO26:
         output = Path(output).resolve()
         if output.exists():
             raise FileExistsError(output)
-        with self.execution("inference"):
-            model = YOLO(str(Path(weights).resolve()), task=self.task)
-            if self.task == "classify" and not hasattr(model.model, "transforms"):
-                # Trained classifiers carry their validation transform. Common
-                # initialization has not built a dataloader yet; use that same
-                # official Resize/CenterCrop transform for its first prediction.
-                from ultralytics.data.augment import classify_transforms
+        self.configure_runtime("inference")
+        model = YOLO(str(Path(weights).resolve()), task=self.task)
+        if self.task == "classify" and not hasattr(model.model, "transforms"):
+            from ultralytics.data.augment import classify_transforms
 
-                model.model.transforms = classify_transforms(
-                    self.config["train"]["imgsz"]
-                )
-            # Consume the stream so large image/video sources do not accumulate in RAM.
-            for _ in model.predict(
-                source=images,
-                device="0",
-                stream=True,
-                save=True,
-                project=str(output.parent),
-                name=output.name,
-                imgsz=self.config["train"]["imgsz"],
-            ):
-                pass
+            model.model.transforms = classify_transforms(self.config["train"]["imgsz"])
+        for _ in model.predict(
+            source=images,
+            device="0",
+            stream=True,
+            save=True,
+            project=str(output.parent),
+            name=output.name,
+            imgsz=self.config["train"]["imgsz"],
+        ):
+            pass
 
     def export(self, weights):
         """Official ONNX export; the graph is written alongside the supplied weights."""
@@ -325,11 +303,11 @@ class OfficialYOLO26:
 
         if Path(weights).with_suffix(".onnx").exists():
             raise FileExistsError(Path(weights).with_suffix(".onnx"))
-        with self.execution("inference"):
-            model = YOLO(str(Path(weights).resolve()), task=self.task)
-            return model.export(
-                format="onnx",
-                device="0",
-                imgsz=self.config["train"]["imgsz"],
-                **self.config["export"],
-            )
+        self.configure_runtime("inference")
+        model = YOLO(str(Path(weights).resolve()), task=self.task)
+        return model.export(
+            format="onnx",
+            device="0",
+            imgsz=self.config["train"]["imgsz"],
+            **self.config["export"],
+        )

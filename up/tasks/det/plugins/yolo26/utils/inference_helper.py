@@ -13,14 +13,6 @@ from .source_helper import load_source
 
 @INFERENCER_REGISTRY.register("official_yolo26")
 class YOLO26Inference(BaseInference):
-    def resume(self):
-        checkpoint = self.saver.load_checkpoint(self.ckpt)
-        ema = checkpoint.get("ema") or {}
-        state = (
-            ema["ema_state_dict"] if "ema_state_dict" in ema else checkpoint["model"]
-        )
-        self.detector.load_state_dict(state.copy(), strict=True)
-
     def build_data(self):
         source = self.config["official"]
         load_source(source["source"], source["package_sha256"])
@@ -61,25 +53,13 @@ class YOLO26Inference(BaseInference):
         from ultralytics.utils import nms, ops
 
         network = official_model(self.detector).network
-        previous = None
-        if self.runtime.platform == "metax_cuda":
-            import torchvision
-
-            from up.platform.metax_cuda.nms import nms as native_nms
-
-            previous = torchvision.ops.nms
-            torchvision.ops.nms = native_nms
-        try:
-            predictions = nms.non_max_suppression(
-                output["official_predictions"],
-                conf_thres=0.25,
-                iou_thres=self.recipe["iou"],
-                max_det=self.recipe["max_det"],
-                end2end=network.end2end,
-            )
-        finally:
-            if previous is not None:
-                torchvision.ops.nms = previous
+        predictions = nms.non_max_suppression(
+            output["official_predictions"],
+            conf_thres=0.25,
+            iou_thres=self.recipe["iou"],
+            max_det=self.recipe["max_det"],
+            end2end=network.end2end,
+        )
         results = []
         for prediction, image, filename in zip(
             predictions, output["origin_image"], output["filenames"]

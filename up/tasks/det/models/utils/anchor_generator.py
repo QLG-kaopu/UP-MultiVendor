@@ -341,7 +341,9 @@ class PointAnchorGenerator(AnchorGenerator):
         shift_y, shift_x = torch.meshgrid((shifts_y, shifts_x))
         shift_x = shift_x.reshape(-1)
         shift_y = shift_y.reshape(-1)
-        locations = torch.stack((shift_x, shift_y), dim=1) + stride // 2 * self.center
+        locations = torch.stack((shift_x, shift_y), dim=1)
+        if self.center:
+            locations = locations + stride // 2
         locations = self.get_dense_locations(locations, stride, device)
         return locations
 

@@ -15,9 +15,8 @@ class YoloXPredictor(object):
         self.top_n = 300
         self.num_classes = num_classes - 1
 
-    @torch.no_grad()
-    def predict(self, preds):
-        max_wh = 4096
+    def candidates(self, preds):
+        """Return per-image xyxy, best class score and zero-based class before NMS."""
         preds = [torch.cat(p, dim=2) for p in preds]
         preds = torch.cat(preds, dim=1)
         x1 = preds[..., self.num_classes] - preds[..., self.num_classes + 2] / 2
@@ -29,24 +28,18 @@ class YoloXPredictor(object):
         preds[..., self.num_classes + 2] = x2
         preds[..., self.num_classes + 3] = y2
 
-        B = preds.shape[0]
-        det_results = []
-        for b_ix in range(B):
-            pred_per_img = preds[b_ix]
-            class_conf, class_pred = torch.max(
-                pred_per_img[:, : self.num_classes], 1, keepdim=True
-            )
+        score, label = preds[..., : self.num_classes].max(dim=-1, keepdim=True)
+        return torch.cat(
+            (preds[..., self.num_classes : -1], score, label.float()), dim=-1
+        )
 
-            conf_mask = (class_conf.squeeze() >= self.pre_nms_score_thresh).squeeze()
-            detections = torch.cat(
-                (
-                    pred_per_img[:, self.num_classes : -1],
-                    class_conf,
-                    class_pred.float(),
-                ),
-                1,
-            )
-            detections = detections[conf_mask]
+    @torch.no_grad()
+    def predict(self, preds):
+        max_wh = 4096
+        candidates = self.candidates(preds)
+        det_results = []
+        for b_ix, rows in enumerate(candidates):
+            detections = rows[rows[:, 4] >= self.pre_nms_score_thresh]
             if not detections.size(0):
                 continue
 
@@ -76,6 +69,6 @@ class YoloXPredictor(object):
                 )
             )
         if len(det_results) == 0:
-            det_results.append(preds.new_zeros((1, 7)))
+            det_results.append(candidates.new_zeros((1, 7)))
         bboxes = torch.cat(det_results, dim=0)
         return {"dt_bboxes": bboxes}

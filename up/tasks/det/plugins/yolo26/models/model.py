@@ -46,6 +46,10 @@ class YOLO26ForUP(nn.Module):
                 )
             weights, _ = load_checkpoint(pretrained, device="cpu")
             self.network = DetectionModel(weights.yaml, nc=classes, ch=3, verbose=False)
+            if not self.network.end2end:
+                raise ValueError(
+                    "The official YOLO26 detection recipe requires an end-to-end head"
+                )
             self.network.load(weights)
             # The official trainer always freezes fixed DFL projection parameters.
             for name, parameter in self.network.named_parameters():

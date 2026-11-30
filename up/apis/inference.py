@@ -83,10 +83,12 @@ class BaseInference(object):
 
     def resume(self):
         checkpoint = self.saver.load_checkpoint(self.ckpt)
-        if "ema" in checkpoint.keys():
-            state_dict = checkpoint["ema"]["ema_state_dict"]
-        else:
-            state_dict = checkpoint.get("model", checkpoint.get("state_dict", {}))
+        ema = checkpoint.get("ema") or {}
+        state_dict = (
+            ema["ema_state_dict"]
+            if ema
+            else checkpoint.get("model", checkpoint.get("state_dict", {}))
+        )
         # Transfer learning may load part of a model. Published inference must not.
         self.detector.load_state_dict(state_dict.copy(), strict=True)
 

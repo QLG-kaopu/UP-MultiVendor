@@ -89,6 +89,9 @@ python -m up inference --config "$CFG" --ng 1 \
 ```
 
 归档时将实际 YAML、代码 commit、源码 revision、初始化权重 SHA256、运行日志、评估结果、最佳 checkpoint 和 SHA256 一并放入 AFS/AOSS 的 `up/` 目录。旧的 `python -m up yolo26` 子命令仍保留作兼容入口；新实验不要用旧包装器任务配置或旧 runner。
+
+检测、分类都有独立模型包；应用侧的单图、常驻进程、可视化与离线计分示例见[发布与应用接入](RELEASE.md)。
+
 ## 检测模型交付：一份最终模型包和一张图
 
 在具备 PyTorch、OpenCV、NumPy、Pillow 的推理环境执行：

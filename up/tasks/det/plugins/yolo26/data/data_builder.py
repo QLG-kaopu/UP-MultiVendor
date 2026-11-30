@@ -67,21 +67,7 @@ class YOLO26Dataset:
             if self.loss_components is None
             else self.loss_components + components
         )
-        from up.runtime import get_runtime
-
-        if get_runtime().platform == "metax_cuda" and self.task == "detect":
-            import torchvision
-
-            from up.platform.metax_cuda.nms import nms
-
-            previous = torchvision.ops.nms
-            torchvision.ops.nms = nms
-            try:
-                predictions = validator.postprocess(raw)
-            finally:
-                torchvision.ops.nms = previous
-        else:
-            predictions = validator.postprocess(raw)
+        predictions = validator.postprocess(raw)
         validator.update_metrics(predictions, output)
         return []
 
