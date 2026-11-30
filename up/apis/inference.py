@@ -78,7 +78,8 @@ class BaseInference(object):
             state_dict = checkpoint['ema']['ema_state_dict']
         else:
             state_dict = checkpoint.get('model', checkpoint.get('state_dict', {}))
-        self.detector.load(state_dict, strict=False)
+        # Transfer learning may load part of a model. Published inference must not.
+        self.detector.load_state_dict(state_dict.copy(), strict=True)
 
     def build_saver(self):
         cfg_saver = self.config['saver']

@@ -64,6 +64,8 @@ jobs:
           assert YOLO26Optimizer.build_optimizer is BaseOptimizer.build_optimizer
           assert not torch.cuda.is_initialized()
           PY
+      - name: Reject incorrect release weights
+        run: python -m unittest discover -s tests
       - name: Public wheel build without CUDA
         run: |
           python -m pip wheel --no-deps . -w /tmp/up-wheels

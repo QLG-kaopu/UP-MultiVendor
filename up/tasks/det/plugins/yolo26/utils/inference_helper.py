@@ -14,7 +14,8 @@ class YOLO26Inference(BaseInference):
     def resume(self):
         checkpoint = self.saver.load_checkpoint(self.ckpt)
         ema = checkpoint.get('ema') or {}
-        self.detector.load_state_dict(ema.get('ema_state_dict', checkpoint['model']), strict=True)
+        state = ema['ema_state_dict'] if 'ema_state_dict' in ema else checkpoint['model']
+        self.detector.load_state_dict(state.copy(), strict=True)
 
     def build_data(self):
         source = self.config['official']

@@ -208,7 +208,7 @@ class Saver(object):
                 if Saver.task_type == 'cls':
                     ema_state_dict = cls_convert(ema_state_dict)
                 ema_state_dict = _resnet_convert(ema_state_dict)
-                ckpt_dict['ema']['ema_state_dict'] = ema_state_dict
+            ckpt_dict['ema']['ema_state_dict'] = ema_state_dict
 
         return ckpt_dict
 
