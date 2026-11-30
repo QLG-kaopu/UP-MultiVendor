@@ -28,6 +28,17 @@ docker build -f deploy/yolo26/Dockerfile --build-arg TORCH_IMAGE="$TORCH_IMAGE" 
 docker run --rm -v "$PWD:/inputs:ro" up-yolo26-predict /inputs/yolo26s-c500.ts /inputs/000000000139.jpg
 ```
 
+CPU 导出检测模型时，网格、锚点及位置编码必须跟随输入张量的设备，不能把示例张量所在的 CPU 固化到图中。早期 v4 检测包在 CPU 可用，但不适用于 GPU；GPU 部署请使用 v4.1 的三份检测包。分类包不变。
+
+C500 容器需要读取设备文件。以下命令保留镜像默认账户，补充宿主机设备所属组。`GPU_ID` 是已获分配的空闲物理卡号，不能占用其他任务的卡。`PREDICT_IMAGE` 指向本机验收过的推理镜像 ID 或不可变 digest。
+
+```sh
+docker run --rm --network none --device /dev/dri --device /dev/mxcd \
+  --group-add "$(stat -c %g /dev/mxcd)" -e CUDA_VISIBLE_DEVICES="$GPU_ID" \
+  -e CUDA_DEVICE_ORDER=PCI_BUS_ID -v "$PWD:/inputs:ro" "$PREDICT_IMAGE" \
+  /inputs/yolo26s-c500.ts /inputs/000000000139.jpg --device cuda:0
+```
+
 ## 一张图与常驻调用
 
 从源码根目录运行，以同目录的交付样图为例：

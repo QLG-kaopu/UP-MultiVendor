@@ -9,8 +9,10 @@ import yaml
 
 if __package__:
     from .archive_digest import authenticate
+    from .release_devices import bind_detector_devices
 else:
     from archive_digest import authenticate
+    from release_devices import bind_detector_devices
 
 
 def build(checkpoint, expected_sha, config, source, output, *, task):
@@ -64,6 +66,8 @@ def build(checkpoint, expected_sha, config, source, output, *, task):
     with torch.inference_mode():
         example = torch.zeros(1, 3, side, side)
         graph = torch.jit.trace(network, example, check_trace=False)
+        if task == "detect":
+            bind_detector_devices(graph)
         # The released graph must also rebuild anchors for rectangular letterbox inputs.
         for h, w in shapes:
             tensor = torch.linspace(0, 1, 3 * h * w).reshape(1, 3, h, w)

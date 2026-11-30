@@ -16,9 +16,11 @@ from PIL import Image
 if __package__:
     from .archive_digest import authenticate
     from .predict_image import Predictor, detr_input, yolox_input
+    from .release_devices import bind_detector_devices
 else:
     from archive_digest import authenticate
     from predict_image import Predictor, detr_input, yolox_input
+    from release_devices import bind_detector_devices
 
 
 class Candidates(torch.nn.Module):
@@ -167,6 +169,7 @@ def build(archive, image, output, source):
         checkpoint_sha256=digest, weights="ema" if task == "yolox-s" else "model"
     )
     traced = torch.jit.trace(graph.eval(), args)
+    bind_detector_devices(traced)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         path = Path(tmp) / "candidate.ts"
         with path.open("xb") as stream:
