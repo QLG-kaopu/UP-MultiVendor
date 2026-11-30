@@ -89,4 +89,3 @@ int psroi_pooling_backward_cuda(int pooled_height,
 
     return 1;
 }
-

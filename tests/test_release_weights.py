@@ -14,11 +14,16 @@ class ReleaseWeights(unittest.TestCase):
             model = torch.nn.Linear(3, 2)
             ctx = SimpleNamespace(detector=model, saver=Mock(), ckpt="fixture")
             correct = model.state_dict()
-            ctx.saver.load_checkpoint.return_value = {"ema": {"ema_state_dict": correct}}
+            ctx.saver.load_checkpoint.return_value = {
+                "ema": {"ema_state_dict": correct}
+            }
             restore(ctx)
-            for wrong in ({}, {"weight": correct["weight"]},
-                          dict(correct, weight=torch.zeros(1, 3)),
-                          dict(correct, other=torch.ones(1))):
+            for wrong in (
+                {},
+                {"weight": correct["weight"]},
+                dict(correct, weight=torch.zeros(1, 3)),
+                dict(correct, other=torch.ones(1)),
+            ):
                 with self.subTest(restore=restore.__qualname__, keys=list(wrong)):
                     ctx.saver.load_checkpoint.return_value = {"model": wrong}
                     with self.assertRaises(RuntimeError):

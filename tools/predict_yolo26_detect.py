@@ -24,23 +24,45 @@ def predict(package, image, device="cpu", confidence=0.25):
     h, w = pixels.shape[:2]
     size, stride = meta["imgsz"], meta["stride"]
     gain = size / max(h, w)
-    rh, rw = max(1, round(h*gain)), max(1, round(w*gain))
-    dh, dw = ((size-rh) % stride)/2, ((size-rw) % stride)/2
+    rh, rw = max(1, round(h * gain)), max(1, round(w * gain))
+    dh, dw = ((size - rh) % stride) / 2, ((size - rw) % stride) / 2
     resized = cv2.resize(pixels, (rw, rh), interpolation=cv2.INTER_LINEAR)
-    padded = cv2.copyMakeBorder(resized, round(dh-0.1), round(dh+0.1),
-                                round(dw-0.1), round(dw+0.1), cv2.BORDER_CONSTANT,
-                                value=(114, 114, 114))
-    tensor = torch.from_numpy(padded).permute(2, 0, 1).unsqueeze(0).to(device).float()/255
+    padded = cv2.copyMakeBorder(
+        resized,
+        round(dh - 0.1),
+        round(dh + 0.1),
+        round(dw - 0.1),
+        round(dw + 0.1),
+        cv2.BORDER_CONSTANT,
+        value=(114, 114, 114),
+    )
+    tensor = (
+        torch.from_numpy(padded).permute(2, 0, 1).unsqueeze(0).to(device).float() / 255
+    )
     with torch.inference_mode():
         rows = model(tensor)[0].cpu()
     rows = rows[rows[:, 4] > confidence]
     ph, pw = padded.shape[:2]
-    gain = min(ph/h, pw/w)
-    for axis, limit, pad in [(0, w, round((pw-w*gain)/2-0.1)), (1, h, round((ph-h*gain)/2-0.1))]:
-        rows[:, axis:4:2] = ((rows[:, axis:4:2]-pad)/gain).clamp(0, limit)
-    return {"image": image.name, "width": w, "height": h, "detections": [
-        {"xyxy": row[:4], "score": row[4], "class_id": int(row[5]),
-         "label": meta["names"][int(row[5])]} for row in rows.tolist()]}
+    gain = min(ph / h, pw / w)
+    for axis, limit, pad in [
+        (0, w, round((pw - w * gain) / 2 - 0.1)),
+        (1, h, round((ph - h * gain) / 2 - 0.1)),
+    ]:
+        rows[:, axis:4:2] = ((rows[:, axis:4:2] - pad) / gain).clamp(0, limit)
+    return {
+        "image": image.name,
+        "width": w,
+        "height": h,
+        "detections": [
+            {
+                "xyxy": row[:4],
+                "score": row[4],
+                "class_id": int(row[5]),
+                "label": meta["names"][int(row[5])],
+            }
+            for row in rows.tolist()
+        ],
+    }
 
 
 if __name__ == "__main__":

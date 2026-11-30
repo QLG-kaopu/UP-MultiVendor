@@ -1,13 +1,13 @@
 # Import from third library
 import torch
+
 from up.tasks.det.models.utils.nms_wrapper import nms
 from up.utils.general.registry_factory import ROI_PREDICTOR_REGISTRY
 
+__all__ = ["YoloXPredictor"]
 
-__all__ = ['YoloXPredictor']
 
-
-@ROI_PREDICTOR_REGISTRY.register('yolox')
+@ROI_PREDICTOR_REGISTRY.register("yolox")
 class YoloXPredictor(object):
     def __init__(self, num_classes, pre_nms_score_thresh, nms):
         self.pre_nms_score_thresh = pre_nms_score_thresh
@@ -33,10 +33,19 @@ class YoloXPredictor(object):
         det_results = []
         for b_ix in range(B):
             pred_per_img = preds[b_ix]
-            class_conf, class_pred = torch.max(pred_per_img[:, :self.num_classes], 1, keepdim=True)
+            class_conf, class_pred = torch.max(
+                pred_per_img[:, : self.num_classes], 1, keepdim=True
+            )
 
             conf_mask = (class_conf.squeeze() >= self.pre_nms_score_thresh).squeeze()
-            detections = torch.cat((pred_per_img[:, self.num_classes:-1], class_conf, class_pred.float()), 1)
+            detections = torch.cat(
+                (
+                    pred_per_img[:, self.num_classes : -1],
+                    class_conf,
+                    class_pred.float(),
+                ),
+                1,
+            )
             detections = detections[conf_mask]
             if not detections.size(0):
                 continue
@@ -58,10 +67,15 @@ class YoloXPredictor(object):
                 continue
 
             if n > self.top_n:
-                rois_keep = rois_keep[:self.top_n]
+                rois_keep = rois_keep[: self.top_n]
 
-            det_results.append(torch.cat([rois_keep.new_full((rois_keep.shape[0], 1), b_ix), rois_keep], dim=1))
+            det_results.append(
+                torch.cat(
+                    [rois_keep.new_full((rois_keep.shape[0], 1), b_ix), rois_keep],
+                    dim=1,
+                )
+            )
         if len(det_results) == 0:
             det_results.append(preds.new_zeros((1, 7)))
         bboxes = torch.cat(det_results, dim=0)
-        return {'dt_bboxes': bboxes}
+        return {"dt_bboxes": bboxes}
