@@ -1,6 +1,6 @@
 # UP-MultiVendor
 
-在 NVIDIA 和沐曦上使用同一份视觉训练配方，让模型开发者能区分「换了设备」与「换了训练方法」。本项目保留[原版 UP](https://github.com/ModelTC/United-Perception/tree/52aaeb9ed27a490820696d7754d19f98cd6ecd11) 的 `BaseRunner`、注册组件和命令入口；厂商增量集中在设备、AMP、通信和专用算子，不维护两套训练循环。它是独立适配项目，不是原版 UP 的正式发布。
+在 NVIDIA 和沐曦上使用同一份视觉训练配方，让模型开发者能区分「换了设备」与「换了训练方法」。本项目公开固定配方、厂商接口和可复现实验记录，帮助社区复核跨硬件结果并接入新设备。项目保留[原版 UP](https://github.com/ModelTC/United-Perception/tree/52aaeb9ed27a490820696d7754d19f98cd6ecd11) 的 `BaseRunner`、注册组件和命令入口；厂商增量集中在设备、AMP、通信和专用算子，不维护两套训练循环。它是独立适配项目，不是原版 UP 的正式发布。
 
 **先做一次预测。** 在源码根目录，用交付包中的模型和样图运行以下命令（默认 CPU）。先装本机匹配的 Torch / TorchVision，以及 NumPy、OpenCV、Pillow。不需要训练 YAML、训练集、初始化权重或 Ultralytics。
 
