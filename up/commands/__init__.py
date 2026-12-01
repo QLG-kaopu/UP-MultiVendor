@@ -2,4 +2,3 @@
 from .train import Train  # noqa
 from .inference import Inference  # noqa
 from .to_onnx import ToOnnx  # noqa
-from .yolo26 import Yolo26  # noqa
