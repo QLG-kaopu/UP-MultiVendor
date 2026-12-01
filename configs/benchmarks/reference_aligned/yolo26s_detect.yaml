@@ -1,5 +1,5 @@
-num_classes: 80
-official:
+num_classes: &classes 80
+official: &official
   source: ${YOLO26_DETECT_SOURCE}
   package_sha256: 5ff887c83031b20b0c0919b34be67bdba59e75fef445f15d1b1f39f4eaa36ab7
 runtime:
@@ -20,17 +20,24 @@ runtime:
     find_unused_parameters: true
 dataset:
   builder_type: official_yolo26
-  source: ${YOLO26_DETECT_SOURCE}
-  package_sha256: 5ff887c83031b20b0c0919b34be67bdba59e75fef445f15d1b1f39f4eaa36ab7
-  recipe: &id001
+  <<: *official
+  recipe: &recipe
+    <<: &schedule
+      epochs: &epochs 70
+      batch: 128
+      nbs: 64
+      warmup_epochs: 0.98745
+      warmup_bias_lr: 0.05684
+      warmup_momentum: 0.54064
+      momentum: 0.94751
+      lrf: 0.88219
+      cos_lr: false
     task: detect
     mode: train
     model: yolo26s.yaml
-    data: ${COCO_YOLO_YAML}
-    epochs: 70
+    data: &data ${COCO_YOLO_YAML}
     time: null
     patience: 100
-    batch: 128
     imgsz: 640
     save: true
     save_period: -1
@@ -47,7 +54,6 @@ dataset:
     deterministic: true
     single_cls: false
     rect: false
-    cos_lr: false
     close_mosaic: 10
     resume: false
     amp: true
@@ -96,12 +102,7 @@ dataset:
     workspace: null
     nms: false
     lr0: 0.00038
-    lrf: 0.88219
-    momentum: 0.94751
     weight_decay: 0.00027
-    warmup_epochs: 0.98745
-    warmup_momentum: 0.54064
-    warmup_bias_lr: 0.05684
     o2m: 0.70518
     muon_w: 0.4355
     sgd_w: 0.47908
@@ -115,7 +116,6 @@ dataset:
     dfl: 0.95824
     pose: 12.0
     kobj: 1.0
-    nbs: 64
     hsv_h: 0.01315
     hsv_s: 0.35348
     hsv_v: 0.19383
@@ -136,7 +136,7 @@ dataset:
     erasing: 0.4
     cfg: null
     tracker: botsort.yaml
-  data: ${COCO_YOLO_YAML}
+  data: *data
   train:
     batch_size: 32
   test:
@@ -145,11 +145,10 @@ net:
 - name: official
   type: official_yolo26
   kwargs:
-    source: ${YOLO26_DETECT_SOURCE}
-    package_sha256: 5ff887c83031b20b0c0919b34be67bdba59e75fef445f15d1b1f39f4eaa36ab7
+    <<: *official
     task: detect
-    recipe: *id001
-    classes: 80
+    recipe: *recipe
+    classes: *classes
     names:
     - '0'
     - '1'
@@ -234,7 +233,7 @@ net:
     pretrained: ${OBJECTS365_WEIGHTS}
     pretrained_sha256: 9d879c1bf2f79703d0b6175220fb113c6d8b700d61d30fcf4e37a664911933f0
 trainer:
-  max_epoch: 70
+  max_epoch: *epochs
   test_freq: 1
   save_freq: 1
   execution:
@@ -251,16 +250,7 @@ trainer:
     kwargs: {}
   lr_scheduler:
     lr_register_type: official_yolo26
-    kwargs:
-      batch: 128
-      epochs: 70
-      nbs: 64
-      warmup_epochs: 0.98745
-      warmup_bias_lr: 0.05684
-      warmup_momentum: 0.54064
-      momentum: 0.94751
-      lrf: 0.88219
-      cos_lr: false
+    kwargs: *schedule
 ema:
   enable: true
   ema_type: official_yolo26

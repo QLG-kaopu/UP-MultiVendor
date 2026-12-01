@@ -1,20 +1,26 @@
 # Import from third library
-import torch
 import numpy as np
+import torch
 
 # Import from local
 from up.models.losses.loss import BaseLoss, _reduce
 from up.utils.general.registry_factory import LOSSES_REGISTRY
 
+__all__ = ["L1Loss"]
 
-__all__ = ['L1Loss']
 
-
-def l1_loss(input, target, scale_type='linear', reduction='none', normalizer=None, code_weights=None):
-    if scale_type == 'linear':
+def l1_loss(
+    input,
+    target,
+    scale_type="linear",
+    reduction="none",
+    normalizer=None,
+    code_weights=None,
+):
+    if scale_type == "linear":
         input = input
         target = target
-    elif scale_type == 'log':
+    elif scale_type == "log":
         input = torch.log(input)
         target = torch.log(target)
     else:
@@ -27,14 +33,16 @@ def l1_loss(input, target, scale_type='linear', reduction='none', normalizer=Non
     return loss
 
 
-@LOSSES_REGISTRY.register('l1_loss')
+@LOSSES_REGISTRY.register("l1_loss")
 class L1Loss(BaseLoss):
-    def __init__(self,
-                 name='l1_loss',
-                 reduction='mean',
-                 loss_weight=1.0,
-                 scale_type='linear',
-                 code_weights=None):
+    def __init__(
+        self,
+        name="l1_loss",
+        reduction="mean",
+        loss_weight=1.0,
+        scale_type="linear",
+        code_weights=None,
+    ):
         r"""
         Arguments:
             - name (:obj:`str`): name of the loss function
@@ -42,10 +50,7 @@ class L1Loss(BaseLoss):
             - loss_weight (:obj:`float`): loss weight
             - scale_type index (:obj:`str`): choice of 'linear', 'log'
         """
-        BaseLoss.__init__(self,
-                          name=name,
-                          reduction=reduction,
-                          loss_weight=loss_weight)
+        BaseLoss.__init__(self, name=name, reduction=reduction, loss_weight=loss_weight)
         self.scale_type = scale_type
         self.key_fields = []
         self.code_weights = code_weights
@@ -60,6 +65,12 @@ class L1Loss(BaseLoss):
             - output (:obj:`FloatTenosr`): same shape as input
         """
         assert input.shape == target.shape
-        loss = l1_loss(input, target, scale_type=self.scale_type, reduction=reduction,
-                       normalizer=normalizer, code_weights=self.code_weights)
+        loss = l1_loss(
+            input,
+            target,
+            scale_type=self.scale_type,
+            reduction=reduction,
+            normalizer=normalizer,
+            code_weights=self.code_weights,
+        )
         return loss

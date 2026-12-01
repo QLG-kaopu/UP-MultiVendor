@@ -40,4 +40,3 @@ int cpu_softer_nms(at::Tensor boxes, at::Tensor inds, float sigma, float iou_thr
                    IOUMethod iou_method, float iou_sigma, Method method);
 
 #endif
-

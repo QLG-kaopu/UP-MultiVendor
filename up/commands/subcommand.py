@@ -1,6 +1,7 @@
 """
 Base class for subcommands
 """
+
 # Standard Library
 import abc
 
@@ -13,6 +14,7 @@ class Subcommand(abc.ABC):
     you would create a ``Subcommand`` subclass and then pass it as an override to
     :func:`~commands.main` .
     """
+
     @abc.abstractmethod
     def add_subparser(self, name, parser):
         # pylint: disable=protected-access

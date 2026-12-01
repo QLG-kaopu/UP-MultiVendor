@@ -86,4 +86,3 @@ void _nms(int boxes_num, Tensor boxes_dev,
                                   offset);
   }));
 }
-
