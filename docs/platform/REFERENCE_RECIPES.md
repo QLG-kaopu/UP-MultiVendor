@@ -40,8 +40,7 @@ selects them by name. `BaseRunner` owns the training/validation loop and
 StepLR builder stepped at epoch end. YOLO26 subclasses `BaseOptimizer`; only its
 model-specific recipe rules stay in its helpers.
 
-The earlier `up.tasks.yolo26` command remains available for existing scripts.
-The recipes below select the registered UP plugins through the common commands.
+The recipes select the registered UP plugins through the common commands.
 
 ## Recipes
 

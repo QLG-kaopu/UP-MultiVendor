@@ -68,6 +68,6 @@ python verification/score_release.py classify predictions.jsonl imagenet-val-lab
 
 前者核对图片覆盖，将 YOLO 的连续类别索引映射到 COCO ID；DETR 的原始 COCO ID 不再映射。然后用 `pycocotools` 对 5,000 张图评分。后者读取 50,000 条文件名到训练类别索引的映射。应固定**评测协议**的阈值与预处理；不要拿默认展示阈值的结果冒充原正式 AP。以上命令不是本轮重跑全集的证明。
 
-主仓保留 `tools/prepare_training_init.py`（训练输入构建）、`package_yolo26.py`（发布）、`predict_yolo26.py` 和 `render_yolo26.py`（应用）；`python -m up yolo26` 及对应 `run_yolo26.py` 为历史兼容入口，不是正式配方。原 `tools/train_official_detr.py` 没有正式训练调用方，已迁入验证仓 `verification/train_official_detr.py`，参数不变，需要另行安装 UP。旧提交中的复现实验仍可按原路径回放。
+主仓的训练与推理分别使用 UP `train` / `inference`；发布使用 `tools/package_yolo26.py`、`tools/package_detectors.py` 和 `tools/package_fair.py`，应用使用单一 `tools/predict_image.py` 与 `tools/render_yolo26.py`。评测脚本独立维护在 `up-model-verify`。不再保留第二套 YOLO26 官方 Trainer 或仅转发到通用发布/推理工具的旧入口；历史运行仍可从其归档源码快照回放。
 
 发布示例：`python tools/package_yolo26.py --task classify --checkpoint ckpt_best.pth --sha256 "$VERIFIED_SHA" --config test-best.yaml --source "$YOLO26_CLASSIFY_SOURCE" --output yolo26s-classify.ts`。检测使用 `--task detect` 和对应的已归档配置、源码与摘要。输入为可信训练归档；命令不会覆盖已有模型包。

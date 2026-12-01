@@ -12,7 +12,7 @@ import torch
 import torchvision
 from PIL import Image
 
-from tools.predict_yolo26 import Predictor, serve
+from tools.predict_image import Predictor, serve
 from tools.render_yolo26 import render
 from up.runner.base_runner import BaseRunner
 from up.tasks.det.plugins.yolo26.data.data_builder import YOLO26Dataset, YOLO26Loader
