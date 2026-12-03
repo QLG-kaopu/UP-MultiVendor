@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
-# Prepare one benchmark or train and independently evaluate its best checkpoint.
+# Prepare a benchmark, run its accuracy or timing experiment, or evaluate a checkpoint.
 set -euo pipefail
 
 usage() {
-  echo 'Usage: bash scripts/main_experiment.sh {install|prepare|run|evaluate} TASK [CHECKPOINT]' >&2
+  echo 'Usage: main_experiment.sh {install|prepare} TASK | run TASK [accuracy|efficiency] | evaluate TASK CHECKPOINT' >&2
   exit 2
 }
-[[ $# == 2 || ( $# == 3 && $1 == evaluate ) ]] || usage
+[[ $# == 2 || ( $# == 3 && ( $1 == evaluate || $1 == run ) ) ]] || usage
 [[ $1 != evaluate || $# == 3 ]] || usage
 action=$1
 task=$2
+mode=accuracy
+if [[ $action == run ]]; then
+  mode=${3:-accuracy}
+  [[ $mode == accuracy || $mode == efficiency ]] || usage
+fi
 up=$(cd "$(dirname "$0")/.." && pwd -P)
 work=${UP_BENCH_ROOT:-"$up/../up-bench"}
 mkdir -p "$work"
 work=$(cd "$work" && pwd -P)
+verify_rev=b056c2a01f0a9a0be87eb46b01dac16a5f6c9e2c
+verify="$work/src/up-model-verify-${verify_rev:0:12}"
 export IMAGENET_ROOT="$work/data/imagenet" UP_IMAGENET_ROOT="$work/data/imagenet"
 export COCO_ROOT="$work/data/coco" COCO_YOLO_YAML="$work/data/coco/coco.yaml"
 export OBJECTS365_WEIGHTS="$work/weights/yolo26s-objv1-150.pt"
@@ -72,6 +79,7 @@ install_env() {
 
 prepare() {
   mkdir -p "$work"/{downloads,src,weights,data}
+  checkout https://github.com/jingfengou/up-model-verify.git "$verify_rev" "$verify"
   local assets=https://github.com/ultralytics/assets/releases/download
   if [[ $task == yolo26-* ]]; then
     local src rev
@@ -147,6 +155,26 @@ if [[ $task == yolo26-* ]]; then ln -s "$work/weights/yolo11n.pt" .; fi
 if [[ $task == yolo26-cls ]]; then export CUBLAS_WORKSPACE_CONFIG=:4096:8; fi
 git -c safe.directory="$up" -C "$up" rev-parse HEAD > up-commit.txt
 python -m pip freeze > environment.txt
+if [[ $action == run && $mode == efficiency ]]; then
+  if [[ ! -f "$verify/run.py" ]]; then echo "Run prepare $task to fetch the timing tools" >&2; exit 1; fi
+  python - "$up/configs/benchmarks/efficiency.yaml" "$cfg" "$PLATFORM" <<'PY'
+import sys
+from pathlib import Path
+import yaml
+
+profile, recipe, platform = sys.argv[1:]
+job = yaml.safe_load(Path(profile).read_text())
+mounts = {p.name: str(p.resolve(strict=True)) for p in Path.cwd().iterdir() if p.is_symlink()}
+job.update(recipe=recipe, platform=platform, output=".", mounts=mounts)
+Path("experiment.yaml").write_text(yaml.safe_dump(job, sort_keys=False))
+PY
+  python "$verify/run.py" experiment.yaml --up-root "$up" 2>&1 | tee train.log
+  results=(efficiency-*/efficiency.json)
+  [[ ${#results[@]} == 1 && -s ${results[0]} ]]
+  ln -s "${results[0]}" efficiency.json
+  echo "Efficiency: $run/efficiency.json"
+  exit 0
+fi
 if [[ $action == run ]]; then
   bash "$up/scripts/train.sh" 4 "$cfg" --opts runtime.platform "$PLATFORM" \
     saver.save_dir "$run/outputs/checkpoints" saver.results_dir "$run/outputs/results" 2>&1 | tee train.log

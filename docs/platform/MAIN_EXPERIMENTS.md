@@ -14,19 +14,19 @@ C500 括号内的相对精度差 = `(C500 − 改版 UP NVIDIA) / 改版 UP NVID
 
 以下计时均使用改版 UP。每轮累加四张 A800 或四张 C500 的训练计算内核时间，再取前十轮的平均值。卡秒越少，完成一轮所用的 GPU 计算时间越短。计时排除 CPU 读文件与预处理、卡间通信、独立内存复制、验证和保存。
 
-| 任务 | 训练精度 | A800 卡秒/轮 | C500 卡秒/轮 | C500 / A800 计算速度比 | 相对效率 · FP32 实测 | 相对效率 · FP16 规格 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| FAIR ResNet50 | FP32 | 2,655.6 | 2,360.3 | 1.125× | 72.7% | — |
-| YOLOX-S | AMP | 584.3 | 903.0 | 0.647× | 41.8% | 84.1% |
-| YOLO26s 检测 | AMP | 627.9 | 790.1 | 0.795× | 51.4% | 103.3% |
-| YOLO26s 分类 | AMP | 547.9 | 646.9 | 0.847× | 54.7% | 110.1% |
-| DETR R50 | FP32 | 5,602.3 | 4,768.1 | 1.175× | 75.9% | — |
+| 任务 | 训练精度 | A800 卡秒/轮 | C500 卡秒/轮 | 速度比 C500/A800 | FP32 矩阵 | FP32 矢量 | AMP 按 FP16 矩阵 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FAIR ResNet50 | FP32 | 2,655.6 | 2,360.3 | 1.125× | 73.1% | 146.3% | — |
+| YOLOX-S | AMP | 584.3 | 903.0 | 0.647× | 42.1% | 84.1% | 84.1% |
+| YOLO26s 检测 | AMP | 627.9 | 790.1 | 0.795× | 51.7% | 103.3% | 103.3% |
+| YOLO26s 分类 | AMP | 547.9 | 646.9 | 0.847× | 55.0% | 110.1% | 110.1% |
+| DETR R50 | FP32 | 5,602.3 | 4,768.1 | 1.175× | 76.4% | 152.7% | — |
 
-**计算速度比** = A800 卡秒 ÷ C500 卡秒。**相对效率** = 计算速度比 ÷ 同口径单卡算力比（C500 / A800）。A800 自比为 100%，衡量绝对算力利用率还需要每轮实际执行的浮点运算量。
+速度比 = A800 卡秒 ÷ C500 卡秒。相对效率 = 速度比 ÷ 同口径峰值比（C500 / A800）。A800 自比为 100%，绝对利用率还需要每轮实际 FLOPs。三项 AMP 的各列共用同一次训练计时。
 
-FP32 采用实测的严格 FP32 稠密矩阵乘吞吐（C500 29.6618、A800 19.1698 TFLOP/s）。三个 AMP 任务用同一次计时分别按 FP32 和 FP16 折算。例如 YOLOX-S 的速度比为 0.647×，按 FP32 折算为 41.8%，按 FP16 矩阵规格（C500 240、A800 312 TFLOP/s）折算为 84.1%。C500 的 FP16 数值来自整机厂，稠密性和累加精度仍待沐曦确认。
+峰值单位为 TFLOP/s。NVIDIA A100/A800 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也走这条路径。C500 采用[正睿整机规格](https://www.zrway.com/api/product/getFeatureModule/?sku=1004895)，FP32 矩阵 30、矢量 15，FP16 矩阵 240；沐曦尚未确认实测板型的分项峰值，以及矩阵项的稀疏性和累加精度。FP16 列按两者均适用稠密运算折算，NVIDIA 的稠密 FP16 为 312。
 
-[逐卡计时、算力来源与完整折算表](https://github.com/jingfengou/up-model-verify/blob/2989a91e4aefe4eea5797af0d068958916999c1b/results/epoch-efficiency.md) · [运行环境与命令](https://github.com/jingfengou/up-model-verify/blob/2989a91e4aefe4eea5797af0d068958916999c1b/README.md#安装与运行) · [效率实验配置示例](https://github.com/jingfengou/up-model-verify/blob/2989a91e4aefe4eea5797af0d068958916999c1b/configs/resnet50-fair-efficiency.yaml)
+[逐卡计时、厂商规格及折算示例](https://github.com/jingfengou/up-model-verify/blob/main/results/epoch-efficiency.md)
 
 ## 1. 下载仓库，启动容器
 
@@ -55,7 +55,7 @@ docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm
 
 **其他已接入的显卡**：用厂商镜像和设备参数启动四卡容器，挂载 `-v "$PWD:/work"`，设置 `-w /work/UP-MultiVendor`，用 `-e PLATFORM=平台注册名` 选择后端。[新显卡接入指南](ADDING_VENDOR.md)
 
-## 2. 在容器内激活环境、安装依赖
+## 2. 安装并激活精度与效率共用的环境
 
 ```bash
 set -euo pipefail
@@ -83,18 +83,23 @@ bash scripts/main_experiment.sh install "$TASK"
 
 依赖文件按任务自动安装。全部任务用 [runtime.txt](../../requirements/runtime.txt)，分类另用 [imagenet-data.txt](../../requirements/imagenet-data.txt)，YOLO26 另用 [yolo26.txt](../../requirements/yolo26.txt)。
 
-## 3. 下载数据并训练
+## 3. 准备数据，选择精度或效率任务
 
 ```bash
-bash scripts/main_experiment.sh prepare "$TASK"
-bash scripts/main_experiment.sh run "$TASK"
+bash scripts/main_experiment.sh prepare "$TASK"       # 每个任务准备一次
+MODE=efficiency                                     # accuracy 跑完整训练及最佳权重评测
+bash scripts/main_experiment.sh run "$TASK" "$MODE"
 ```
 
-数据在宿主机 `up-reproduction/up-bench/data/` 下。分类任务共用 `imagenet/{train,val}/`，检测任务共用 `coco/images/` 和 `coco/annotations/`。`prepare` 同时下载所选任务需要的标签和预训练权重。
+数据在宿主机 `up-reproduction/up-bench/data/` 下。分类任务共用 `imagenet/{train,val}/`，检测任务共用 `coco/images/` 和 `coco/annotations/`。`prepare` 同时获取所需权重、标签和固定版本的计时工具。五项任务都用表首列链接的训练 YAML。`efficiency` 叠加[计时配置](../../configs/benchmarks/efficiency.yaml)，按完整配方的学习率和增强计划从第 1 轮运行到第 10 轮。其他后端需能导出含设备计算内核的 profiler 事件。
 
 ## 4. 查看结果
 
-[`run`](../../scripts/main_experiment.sh) 训练结束后自动验证最佳权重。日志和指标保存在终端打印的 `Run directory` 下。
+在终端打印的 `Run directory` 下查看结果。
+
+**训练效率**：`efficiency.json` 的 `mean_card_s` 对应表中的平均卡秒/轮，`raw_card_s_by_epoch` 为每轮四卡之和，`per_rank_s` 为逐轮逐卡计算秒。`efficiency-*/gpu-timing/` 保存原始计时，`experiment.yaml`、`efficiency-*/recipe.yaml` 和 `environment.txt` 记录实际运行配置和环境。
+
+**训练精度**：`accuracy` 完成训练后自动评测最佳权重。
 
 | 任务 | 文件 | 与主表对照的指标 |
 | --- | --- | --- |
