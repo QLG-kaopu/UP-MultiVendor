@@ -64,7 +64,10 @@ install_env() {
   fi
   cd "$up"
   UP_BUILD_PLATFORM=none python -m pip install --no-build-isolation --no-deps -e .
-  UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS="${MAX_JOBS:-2}" python setup.py build_ext --inplace
+  # These adapters build in-tree kernels; other adapters supply their own ops.
+  case "$PLATFORM" in
+    nvidia|metax_cuda) UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS="${MAX_JOBS:-2}" python setup.py build_ext --inplace ;;
+  esac
 }
 
 prepare() {
@@ -122,8 +125,11 @@ PY
   fi
 }
 
-: "${PLATFORM:?Set PLATFORM to nvidia or metax_cuda}"
-[[ $PLATFORM == nvidia || $PLATFORM == metax_cuda ]] || usage
+: "${PLATFORM:?Set PLATFORM to the registered UP runtime platform name}"
+# The same name is also a single directory under runs/.
+case "$PLATFORM" in
+  .|..|*/*) echo 'PLATFORM must be a single directory name' >&2; exit 2 ;;
+esac
 case "$action" in
   install) install_env; exit ;;
   prepare) exec 9>"$work/.prepare.lock"; flock 9; prepare; exit ;;

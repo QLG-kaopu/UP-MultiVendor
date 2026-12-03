@@ -22,7 +22,7 @@ git clone --branch codex/readme-platform-guide --single-branch https://github.co
 ```bash
 docker run --rm -it --gpus all --shm-size=16g \
   -v "$PWD:/work" -w /work/UP-MultiVendor \
-  -e PLATFORM=nvidia -e CUDA_HOME=/usr/local/cuda \
+  -e PLATFORM=nvidia -e CUDA_HOME=/usr/local/cuda -e CUDA_VISIBLE_DEVICES=0,1,2,3 \
   nvidia/cuda:12.6.3-devel-ubuntu24.04 bash
 ```
 
@@ -31,26 +31,34 @@ docker run --rm -it --gpus all --shm-size=16g \
 ```bash
 docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm-size=16g \
   -v "$PWD:/work" -w /work/UP-MultiVendor \
-  -e PLATFORM=metax_cuda -e CUDA_HOME=/opt/maca/tools/cu-bridge \
+  -e PLATFORM=metax_cuda -e CUDA_HOME=/opt/maca/tools/cu-bridge -e CUDA_VISIBLE_DEVICES=0,1,2,3 \
   cr.metax-tech.com/public-library/maca-pytorch:3.8.1.2-torch2.10-py312-ubuntu24.04-amd64 bash
 ```
+
+**其他已接入的显卡**：用厂商镜像和设备参数启动四卡容器，挂载 `-v "$PWD:/work"`，设置 `-w /work/UP-MultiVendor`，用 `-e PLATFORM=平台注册名` 选择后端。[新显卡接入指南](ADDING_VENDOR.md)
 
 ## 2. 在容器内激活环境、安装依赖
 
 ```bash
 set -euo pipefail
-export TASK=yolox-s                     # 换任务时填写表中 TASK
-export CUDA_VISIBLE_DEVICES=0,1,2,3     # 改为分配到的四张卡
+export TASK=yolox-s  # 换任务时填写表中 TASK
 export UP_BENCH_ROOT=/work/up-bench
+VENV="/work/venvs/$PLATFORM-$TASK"
+
+# 上述 Ubuntu 24.04 镜像使用以下系统包
 apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
   git curl unzip util-linux build-essential libgl1 libglib2.0-0t64 python3.12-dev python3.12-venv ca-certificates
+```
 
-VENV="/work/venvs/$PLATFORM-$TASK"
-if [[ $PLATFORM == metax_cuda ]]; then
-  /opt/conda/bin/python3 -m venv --system-site-packages "$VENV"
-else
-  /usr/bin/python3.12 -m venv "$VENV"
-fi
+按实际显卡执行一行，再激活环境。
+
+| 显卡 | 创建环境 |
+| --- | --- |
+| NVIDIA A800 / A100 | `/usr/bin/python3.12 -m venv "$VENV"` |
+| 沐曦 C500 | `/opt/conda/bin/python3 -m venv --system-site-packages "$VENV"` |
+| 其他已接入平台 | `python3 -m venv --system-site-packages "$VENV"`（使用已安装厂商 Torch、TorchVision 和适配插件的 Python） |
+
+```bash
 source "$VENV/bin/activate"
 bash scripts/main_experiment.sh install "$TASK"
 ```
@@ -58,8 +66,6 @@ bash scripts/main_experiment.sh install "$TASK"
 依赖文件按任务自动安装。全部任务用 [runtime.txt](../../requirements/runtime.txt)，分类另用 [imagenet-data.txt](../../requirements/imagenet-data.txt)，YOLO26 另用 [yolo26.txt](../../requirements/yolo26.txt)。
 
 ## 3. 下载数据并训练
-
-ImageNet-1K 首次下载前，先[接受数据使用条款](https://huggingface.co/datasets/ILSVRC/imagenet-1k)，再执行 `hf auth login`。COCO 2017 可直接下载。
 
 ```bash
 bash scripts/main_experiment.sh prepare "$TASK"
