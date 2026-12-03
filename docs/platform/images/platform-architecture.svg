@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="366" viewBox="0 0 900 366" role="img" aria-labelledby="title desc">
+  <title id="title">UP 的跨平台适配结构</title>
+  <desc id="desc">共用的 UP 任务配置和模型调用三个接口：运行时、标准 PyTorch 运算和 UP 专用算子。它们由当前平台的环境执行。</desc>
+  <rect x="1" y="1" width="898" height="364" rx="14" fill="#f7fafb" stroke="#c6d5da"/>
+  <g fill="none" stroke="#557784" stroke-width="3" stroke-linejoin="round">
+    <path d="M450 82V113 M151 138V113H749V138 M450 113V138"/>
+    <path d="M151 218V243H749V218 M450 218V262"/>
+  </g>
+  <g font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="26" y="21" width="848" height="64" rx="8" fill="#163e4d"/>
+    <text x="450" y="63" fill="#ffffff" font-size="29" font-weight="600">UP 模型与配置 · 训练 / 验证 / 推理</text>
+    <g fill="#ffffff" stroke="#b7cbd1" stroke-width="2">
+      <rect x="26" y="137" width="250" height="82" rx="8"/>
+      <rect x="308" y="137" width="284" height="82" rx="8"/>
+      <rect x="624" y="137" width="250" height="82" rx="8"/>
+    </g>
+    <g fill="#143f50" font-size="28" font-weight="600">
+      <text x="151" y="173">运行时</text>
+      <text x="450" y="173">PyTorch 运算</text>
+      <text x="749" y="173">UP 专用算子</text>
+    </g>
+    <g fill="#425f69" font-size="23">
+      <text x="151" y="204">设备、AMP、通信</text>
+      <text x="450" y="204">卷积、矩阵乘法</text>
+      <text x="749" y="204">框匹配、去重</text>
+    </g>
+    <rect x="26" y="261" width="848" height="82" rx="8" fill="#def0ed" stroke="#a3c6c1"/>
+    <text x="450" y="297" fill="#194e48" font-size="28" font-weight="600">当前厂商的 PyTorch 与设备库</text>
+    <text x="450" y="328" fill="#345c59" font-size="23">NVIDIA · 沐曦 · 寒武纪 · 昇腾</text>
+  </g>
+</svg>
