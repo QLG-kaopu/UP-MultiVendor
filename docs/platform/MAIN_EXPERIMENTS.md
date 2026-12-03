@@ -55,7 +55,7 @@ NVIDIA 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也用这条路
 
 ```bash
 mkdir -p up-reproduction && cd up-reproduction
-git clone --branch codex/readme-platform-guide --single-branch https://github.com/jingfengou/UP-MultiVendor.git
+git clone https://github.com/jingfengou/UP-MultiVendor.git
 ```
 
 **NVIDIA A800 / A100**（宿主机需支持 CUDA 12.6，并安装 NVIDIA Container Toolkit）

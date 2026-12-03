@@ -22,7 +22,7 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ```bash
 mkdir -p up-work && cd up-work
-git clone --branch codex/readme-platform-guide --single-branch https://github.com/jingfengou/UP-MultiVendor.git
+git clone https://github.com/jingfengou/UP-MultiVendor.git
 ```
 
 **沐曦 C500 · 实验镜像**（宿主机已装 MACA 3.8.1 配套驱动）
