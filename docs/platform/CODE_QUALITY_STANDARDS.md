@@ -60,6 +60,8 @@ benchmark YAML
 
 ### 开源规范
 
+每个提交只做一件事，将对应的实现、测试和使用说明放在一起。标题写明动作和对象，可加 `[feat]`、`[bugfix]` 或 `[docs]`，例如 `[docs] 补充新平台的运行时注册示例`。提交前检查 `git diff --cached`，运行与改动相关的验证。临时调试脚本、本机路径、日志和构建产物留在工作区。
+
 | PDF 项目 | 当前实现 | 状态 |
 | --- | --- | --- |
 | 每次代码提交前按通用标准自检 | `.pre-commit-config.yaml`、`ruff.toml`、`.github/workflows/pre-commit.yml`。 | 本地与 CI 共用同一配置；push/PR 对所有跟踪文件运行。 |
