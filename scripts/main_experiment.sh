@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Prepare one benchmark or train and independently evaluate its best checkpoint.
+set -euo pipefail
+
+usage() {
+  echo 'Usage: bash scripts/main_experiment.sh {install|prepare|run|evaluate} TASK [CHECKPOINT]' >&2
+  exit 2
+}
+[[ $# == 2 || ( $# == 3 && $1 == evaluate ) ]] || usage
+[[ $1 != evaluate || $# == 3 ]] || usage
+action=$1
+task=$2
+up=$(cd "$(dirname "$0")/.." && pwd -P)
+work=${UP_BENCH_ROOT:-"$up/../up-bench"}
+mkdir -p "$work"
+work=$(cd "$work" && pwd -P)
+export IMAGENET_ROOT="$work/data/imagenet" UP_IMAGENET_ROOT="$work/data/imagenet"
+export COCO_ROOT="$work/data/coco" COCO_YOLO_YAML="$work/data/coco/coco.yaml"
+export OBJECTS365_WEIGHTS="$work/weights/yolo26s-objv1-150.pt"
+export YOLO26_DETECT_SOURCE="$work/src/yolo26-det" YOLO26_CLASSIFY_SOURCE="$work/src/yolo26-cls"
+export DETR_SOURCE="$work/src/detr" TORCH_HOME="$work/torch"
+export DEFAULT_TASKS=cls:det YOLO_AUTOINSTALL=false MPLBACKEND=Agg
+cfg="$up/configs/benchmarks/reference_aligned"
+case "$task" in
+  resnet50)   cfg="$cfg/resnet50_fair_native.yaml" ;;
+  yolox-s)    cfg="$up/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml" ;;
+  yolo26-det) cfg="$cfg/yolo26s_detect.yaml" ;;
+  yolo26-cls) cfg="$cfg/yolo26s_classify.yaml" ;;
+  detr)       cfg="$cfg/detr_r50.yaml" ;;
+  *) usage ;;
+esac
+
+download() {
+  local url=$1 path=$2
+  if [[ ! -s "$path" ]]; then
+    curl --fail --location --retry 3 "$url" -o "$path.part"
+    mv "$path.part" "$path"
+  fi
+}
+
+checkout() {
+  local url=$1 rev=$2 dir=$3
+  if [[ ! -e "$dir" ]]; then
+    local stage
+    stage=$(mktemp -d "$work/src/.checkout-XXXXXXXX")
+    git clone --no-checkout "$url" "$stage"
+    git -C "$stage" checkout --detach "$rev"
+    mv "$stage" "$dir"
+  fi
+  [[ $(git -C "$dir" rev-parse HEAD) == "$(git -C "$dir" rev-parse "$rev^{commit}")" ]] ||
+    { echo "Unexpected source revision in $dir" >&2; exit 1; }
+}
+
+install_env() {
+  : "${VIRTUAL_ENV:?Activate the task virtual environment first}"
+  if [[ $PLATFORM == nvidia ]]; then
+    python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu126
+  fi
+  local lock="$VIRTUAL_ENV/vendor-torch.txt"
+  python -c 'from importlib.metadata import version; print("torch=="+version("torch")); print("torchvision=="+version("torchvision"))' > "$lock"
+  python -m pip install -c "$lock" -r "$up/requirements/runtime.txt" 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
+  if [[ $task == resnet50 || $task == yolo26-cls ]]; then
+    python -m pip install -c "$lock" -r "$up/requirements/imagenet-data.txt"
+  fi
+  cd "$up"
+  UP_BUILD_PLATFORM=none python -m pip install --no-build-isolation --no-deps -e .
+  UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS="${MAX_JOBS:-2}" python setup.py build_ext --inplace
+}
+
+prepare() {
+  mkdir -p "$work"/{downloads,src,weights,data}
+  local assets=https://github.com/ultralytics/assets/releases/download
+  if [[ $task == yolo26-* ]]; then
+    local src rev
+    if [[ $task == yolo26-det ]]; then
+      src=$YOLO26_DETECT_SOURCE
+      rev=557e95b99c24c5b0d4eb5973d5d54a20a799566a
+    else
+      src=$YOLO26_CLASSIFY_SOURCE
+      rev=v8.4.0
+    fi
+    checkout https://github.com/ultralytics/ultralytics.git "$rev" "$src"
+    python -m pip install -c "$VIRTUAL_ENV/vendor-torch.txt" -r "$up/requirements/runtime.txt" \
+      -r "$up/requirements/yolo26.txt" -e "$src"
+    download "$assets/v8.3.0/yolo11n.pt" "$work/weights/yolo11n.pt"
+  fi
+  if [[ $task == resnet50 || $task == yolo26-cls ]]; then
+    hf download ILSVRC/imagenet-1k --repo-type dataset --revision 49e2ee26f3810fb5a7536bbf732a7b07389a47b5 \
+      --include 'data/train-*.parquet' --include 'data/validation-*.parquet' --local-dir "$work/downloads/ilsvrc"
+    python "$up/scripts/prepare_imagenet.py" "$work/downloads/ilsvrc/data" "$IMAGENET_ROOT"
+    return
+  fi
+  local bucket=https://s3.amazonaws.com/images.cocodataset.org split
+  mkdir -p "$COCO_ROOT/images"
+  for split in train2017 val2017; do
+    download "$bucket/zips/$split.zip" "$work/downloads/$split.zip"
+    unzip -nq "$work/downloads/$split.zip" -d "$COCO_ROOT/images"
+    if [[ ! -e "$COCO_ROOT/$split" ]]; then ln -s "images/$split" "$COCO_ROOT/$split"; fi
+  done
+  download "$bucket/annotations/annotations_trainval2017.zip" "$work/downloads/annotations.zip"
+  unzip -nq "$work/downloads/annotations.zip" -d "$COCO_ROOT"
+  if [[ $task == yolo26-det ]]; then
+    download "$assets/v0.0.0/coco2017labels-segments.zip" "$work/downloads/labels.zip"
+    unzip -nq "$work/downloads/labels.zip" 'coco/labels/*' coco/train2017.txt coco/val2017.txt -d "$work/data"
+    test -s "$COCO_ROOT/val2017.txt"
+    python - "$YOLO26_DETECT_SOURCE/ultralytics/cfg/datasets/coco.yaml" <<'PY'
+import os, sys
+from pathlib import Path
+import yaml
+cfg = yaml.safe_load(Path(sys.argv[1]).read_text())
+cfg["path"] = os.environ["COCO_ROOT"]
+cfg.pop("download", None)
+Path(os.environ["COCO_YOLO_YAML"]).write_text(yaml.safe_dump(cfg, sort_keys=False))
+PY
+    download "$assets/v8.4.0/yolo26s-objv1-150.pt" "$OBJECTS365_WEIGHTS"
+    echo "9d879c1bf2f79703d0b6175220fb113c6d8b700d61d30fcf4e37a664911933f0  $OBJECTS365_WEIGHTS" | sha256sum -c -
+    download 'https://raw.githubusercontent.com/jingfengou/up-model-verify/269730f7a67c1ae97e188d352e565e4c639f325b/verification/score_coco.py' "$work/src/score_coco.py"
+    echo "481589f9a688856fffb8164a01a5fbd3044291c00c19bf4d68c78208b839f31f  $work/src/score_coco.py" | sha256sum -c -
+  elif [[ $task == detr ]]; then
+    checkout https://github.com/facebookresearch/detr.git 29901c51d7fe8712168b8d0d64351170bc0f83e0 "$DETR_SOURCE"
+    python -c 'from torchvision.models import ResNet50_Weights as W; W.IMAGENET1K_V1.get_state_dict(progress=True, check_hash=True)'
+  fi
+}
+
+: "${PLATFORM:?Set PLATFORM to nvidia or metax_cuda}"
+[[ $PLATFORM == nvidia || $PLATFORM == metax_cuda ]] || usage
+case "$action" in
+  install) install_env; exit ;;
+  prepare) exec 9>"$work/.prepare.lock"; flock 9; prepare; exit ;;
+  run) ;;
+  evaluate) best=$(realpath "$3"); test -s "$best" ;;
+  *) usage ;;
+esac
+mkdir -p "$work/runs/$PLATFORM"
+run=$(mktemp -d "$work/runs/$PLATFORM/$task-XXXXXXXX")
+echo "Run directory: $run"
+cd "$run"
+export UP_FAIR_OUTPUT_ROOT="$run/outputs" YOLO_CONFIG_DIR="$run/yolo-settings"
+if [[ $task == yolox-s ]]; then ln -s "$COCO_ROOT" coco; fi
+if [[ $task == yolo26-* ]]; then ln -s "$work/weights/yolo11n.pt" .; fi
+if [[ $task == yolo26-cls ]]; then export CUBLAS_WORKSPACE_CONFIG=:4096:8; fi
+git -c safe.directory="$up" -C "$up" rev-parse HEAD > up-commit.txt
+python -m pip freeze > environment.txt
+if [[ $action == run ]]; then
+  bash "$up/scripts/train.sh" 4 "$cfg" --opts runtime.platform "$PLATFORM" \
+    saver.save_dir "$run/outputs/checkpoints" saver.results_dir "$run/outputs/results" 2>&1 | tee train.log
+  best="$run/outputs/checkpoints/ckpt_best.pth"
+  test -s "$best"
+fi
+export UP_FAIR_OUTPUT_ROOT="$run/eval"
+bash "$up/scripts/evaluate.sh" 4 "$cfg" --opts runtime.platform "$PLATFORM" \
+  saver.auto_resume false saver.resume_model "$best" \
+  saver.save_dir "$run/eval/checkpoints" saver.results_dir "$run/eval/results" 2>&1 | tee eval.log
+if [[ $task == yolo26-det && $PLATFORM == nvidia ]]; then
+  python "$work/src/score_coco.py" --annotations "$COCO_ROOT/annotations/instances_val2017.json" \
+    --predictions "$run/eval/results/predictions.json" | tee offline-ap.log
+fi

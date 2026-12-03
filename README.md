@@ -12,15 +12,17 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 NVIDIA 和沐曦 C500 已完成以下五项训练。分类报告 ImageNet-1K 验证集的 Top-1 准确率，检测报告 COCO val2017 的框检测 AP（IoU 0.50–0.95）。
 
-| 模型 | 指标 | NVIDIA 精度 | C500 精度 | A800 计算卡秒/轮 | C500 计算卡秒/轮 |
+| 模型 | 指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | A800 计算卡秒/轮 | C500 计算卡秒/轮 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| ResNet50（FAIR） | Top-1 | 75.448%（A800） | 75.432% | 2,655.6 | 2,360.3 |
-| YOLOX-S | AP | 39.345（A800） | 39.406 | 584.3 | 903.0 |
-| YOLO26s 检测 | AP | 47.310（A100） | 47.037 | 627.9 | 790.1 |
-| YOLO26s 分类 | Top-1 | 75.232%（A100） | 75.172% | 547.9 | 646.9 |
-| DETR R50 | AP | 39.514（A800） | 39.628 | 5,602.3 | 4,768.1 |
+| ResNet50（FAIR） | Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 2,655.6 | 2,360.3 |
+| YOLOX-S | AP | 39.336（A800，4×16） | 39.406（+0.177%） | 584.3 | 903.0 |
+| YOLO26s 检测 | AP | 47.310（A100） | 47.037（−0.576%） | 627.9 | 790.1 |
+| YOLO26s 分类 | Top-1 | 75.232%（A100） | 75.172%（−0.080%） | 547.9 | 646.9 |
+| DETR R50 | AP | 39.514（A800） | 39.628（+0.288%） | 5,602.3 | 4,768.1 |
 
-精度取完整训练后的验证结果。效率另用四卡测十轮，每轮累加四张卡执行训练计算的秒数，再取平均，数值越小越快。数据读取、卡间通信和验证耗时均排除在外。[实验环境、训练配置、复现命令和原始数据](https://github.com/jingfengou/up-model-verify/tree/269730f7a67c1ae97e188d352e565e4c639f325b)
+[复现五项主实验：平台镜像、数据下载、训练配置和结果读法](docs/platform/MAIN_EXPERIMENTS.md)
+
+精度取完整训练的验证结果。右侧两列另用四卡测十轮，每轮累加四张卡执行训练计算的秒数，再取十轮平均，数值越小越快。计时排除读文件、CPU 预处理、卡间通信和验证。比较 FP32 训练时，可用各卡实测的 FP32 矩阵乘吞吐做折算：`A100 等效卡秒 = 实测计算卡秒 ×（该卡矩阵乘吞吐 / A100 矩阵乘吞吐）`。[计时口径、折算示例与原始记录](https://github.com/jingfengou/up-model-verify/blob/269730f7a67c1ae97e188d352e565e4c639f325b/results/epoch-efficiency.md)
 
 ## Quickstart
 
@@ -56,7 +58,7 @@ python -m up train --ng 1 --config configs/cls/resnet/res50.yaml \
     saver.save_dir "runs/$PLATFORM/checkpoints" saver.results_dir "runs/$PLATFORM/results"
 ```
 
-复现上表精度时，请使用[五项实验各自的训练配置和验证命令](docs/platform/TRAINING.md)。已有模型包可以直接[对一张图片做预测](docs/platform/RELEASE.md)。
+复现上表精度时，请使用[主实验复现指南](docs/platform/MAIN_EXPERIMENTS.md)。已有模型包可以直接[对一张图片做预测](docs/platform/RELEASE.md)。
 
 ### 接入新的显卡
 
