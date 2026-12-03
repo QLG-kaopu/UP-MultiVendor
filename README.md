@@ -1,8 +1,8 @@
 # UP-MultiVendor
 
-UP-MultiVendor 用同一套代码在不同厂商的加速卡上训练和运行图像分类、目标检测模型。它基于 [United Perception（UP）](https://github.com/ModelTC/United-Perception)。UP 用一份 YAML 描述模型、数据和训练方法，提供训练、验证和图片推理入口。本项目在此基础上加入设备适配，切换平台时可以沿用模型代码和任务配置。
+UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/United-Perception) 实现的多平台通用感知任务框架，支持图像分类和目标检测的训练、验证与推理。
 
-卷积、矩阵乘法等标准运算直接使用厂商的 PyTorch。UP 的平台层负责选择设备、混合精度和多卡通信，并为检测框匹配、去重等专用操作选择实现。
+UP 基于分布式 PyTorch，将数据加载、预处理、骨干网络（Backbone）、任务头（Head）和后处理拆成可组合的组件，用 YAML 配置把它们组装为不同的任务。本项目在启动时通过 `runtime.platform` 选择显卡平台，各厂商共用这套模型和任务流程。运行时负责设备绑定、混合精度和多卡通信，框匹配、检测框去重等专用算子按平台调用。
 
 ![UP 共享训练、验证和推理入口。标准运算由厂商 PyTorch 执行，设备管理和专用算子按平台选择实现。](docs/platform/images/platform-architecture.svg)
 
