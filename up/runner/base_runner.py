@@ -536,7 +536,17 @@ class BaseRunner(object):
         self.model.to(self.device).train()
         if self.execution:
             self.optimizer.zero_grad()
-        for iter_idx in range(self.start_iter, self.max_iter):
+        end_iter = self.max_iter
+        run_epochs = self.config["trainer"].get("run_epochs")
+        if run_epochs is not None:
+            if type(run_epochs) is not int or run_epochs < 1:
+                raise ValueError("trainer.run_epochs must be a positive integer")
+            end_iter = self.start_iter + run_epochs * self.train_epoch_size
+            if end_iter > self.max_iter:
+                raise ValueError(
+                    "trainer.run_epochs exceeds the remaining training schedule"
+                )
+        for iter_idx in range(self.start_iter, end_iter):
             self._batch_in_progress = True
             if self.execution and iter_idx % self.train_epoch_size == 0:
                 loader = self.data_loaders["train"]
@@ -547,6 +557,7 @@ class BaseRunner(object):
                     self.lr_scheduler.step()
             if self.execution and hasattr(self.lr_scheduler, "before_batch"):
                 self.lr_scheduler.before_batch(iter_idx)
+            self._hooks("before_train_step", iter_idx)
             batch = self.get_batch("train")
             loss = self.forward_train(batch)
             self.backward(loss)
@@ -564,6 +575,7 @@ class BaseRunner(object):
                     if self.execution.get("scheduler_interval") == "epoch_end":
                         self.lr_scheduler.step()
                     self._hooks("after_epoch", (iter_idx + 1) // self.train_epoch_size)
+            self._hooks("after_train_step", iter_idx)
             # Keep cur_iter on the current batch through validation/save hooks.
             # The checkpoint writes the next batch explicitly below.
             if self.is_test(iter_idx):

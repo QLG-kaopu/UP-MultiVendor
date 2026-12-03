@@ -65,6 +65,12 @@ class Hook(object):
         """
         self.runner_ref = weakref.ref(runner)
 
+    def before_train_step(self, cur_iter):
+        """Called immediately before fetching a training batch."""
+
+    def after_train_step(self, cur_iter):
+        """Called after the training computation, before evaluation or checkpointing."""
+
     def before_data(self, cur_iter):
         """Make sense before fetching data from data loader
         Arguments:
