@@ -76,7 +76,7 @@ bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
 - **运行时**用 `register_backend()` 注册设备和通信后端，按平台需要适配 `set_device()`、`configure_dnn()`、`sync_batch_norm()`。
 - **专用算子**按模型需要实现 `overlap()`、`naive_nms()`、`roi_align()` 等，用 `register_native_ops()` 注册。
 
-[接入指南](docs/platform/ADDING_VENDOR.md) · [寒武纪 MLU590](up/platform/cambricon_mlu/README.md) · [昇腾 910B](up/platform/ascend_npu/README.md)
+[接入指南](docs/platform/ADDING_VENDOR.md)
 
 ## 引用
 
