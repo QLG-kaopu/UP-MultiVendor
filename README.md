@@ -4,7 +4,7 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 UP 基于分布式 PyTorch，将数据加载、预处理、骨干网络（Backbone）、任务头（Head）和后处理拆成可组合的组件，用 YAML 配置把它们组装为不同的任务。本项目在启动时通过 `runtime.platform` 选择显卡平台，各厂商共用这套模型和任务流程。运行时负责设备绑定、混合精度和多卡通信，框匹配、检测框去重等专用算子按平台调用。
 
-![UP 共享训练、验证和推理入口。标准运算由厂商 PyTorch 执行，设备管理和专用算子按平台选择实现。](docs/platform/images/platform-architecture.svg)
+![UP-MultiVendor 架构。蓝色是 UP 的任务流程：数据加载和预处理后，Backbone 提取特征，Head 输出用于计算训练损失或生成预测。橙色是多平台扩展：启动时由 runtime.platform 选择厂商运行时和专用算子。](docs/platform/images/up-framework.png)
 
 ## 适配结果
 
