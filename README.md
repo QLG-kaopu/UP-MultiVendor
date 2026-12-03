@@ -49,6 +49,10 @@ sudo apt-get update && sudo apt-get install -y python3.12-venv python3.12-dev bu
 python3.12 -m venv .venv-nvidia
 ```
 
+**寒武纪 MLU590 · 镜像与环境**
+
+**昇腾 910B · 镜像与环境**
+
 **安装 UP**（NVIDIA 与沐曦共用）
 
 ```bash
