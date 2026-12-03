@@ -2,7 +2,7 @@
 
 UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/United-Perception) 实现的多平台通用感知任务框架，支持图像分类和目标检测的训练与推理。框架将显卡平台、数据、模型和任务目标解耦，通过 YAML 配置进行组合。例如，同一套 YOLOX-S 模型和 COCO 数据配置，既可以在 NVIDIA A800 上训练，也可以在沐曦 C500 上训练。
 
-![UP-MultiVendor 架构。橙色表示启动时选择的显卡平台，其运行时支持单卡和多卡执行，专用算子用于加速关键计算。蓝色表示 UP 的任务组件，以 YOLOX-S 为例，数据读取与变换后依次经过骨干网络、特征融合、检测头和后处理。底部并列展示两种用途：训练学习模型参数，推理输出检测结果。](docs/platform/images/up-framework.png)
+![显卡平台、数据集、模型和任务目标可以分别配置。COCO 目标检测示例中，YOLOX-S 可在 NVIDIA A800 和沐曦 C500 上运行；在 C500 上也可将模型换为 DETR R50。底部并列展示训练与推理。](docs/platform/images/up-framework.png)
 
 ## 适配结果
 
