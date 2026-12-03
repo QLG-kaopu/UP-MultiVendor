@@ -22,7 +22,7 @@ NVIDIA 和沐曦 C500 已完成以下五项训练。分类报告 ImageNet-1K 验
 
 [复现五项主实验：平台镜像、数据下载、训练配置和结果读法](docs/platform/MAIN_EXPERIMENTS.md)
 
-精度取完整训练的验证结果。右侧两列另用四卡测十轮，每轮累加四张卡执行训练计算的秒数，再取十轮平均，数值越小越快。计时排除读文件、CPU 预处理、卡间通信和验证。比较 FP32 训练时，可用各卡实测的 FP32 矩阵乘吞吐做折算：`A100 等效卡秒 = 实测计算卡秒 ×（该卡矩阵乘吞吐 / A100 矩阵乘吞吐）`。[计时口径、折算示例与原始记录](https://github.com/jingfengou/up-model-verify/blob/269730f7a67c1ae97e188d352e565e4c639f325b/results/epoch-efficiency.md)
+精度取完整训练的验证结果。右侧两列为四卡前十轮的平均计算卡秒，越小越快。[训练效率表与 FP32、FP16 折算方法](docs/platform/MAIN_EXPERIMENTS.md#训练效率)
 
 ## Quickstart
 
