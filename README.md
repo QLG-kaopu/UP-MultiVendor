@@ -18,87 +18,54 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ## Quickstart
 
-### 1. 安装
-
-选择与宿主机驱动匹配的厂商镜像，镜像内需提供 Python 3.10+、PyTorch 和 TorchVision。
-
-| 平台 | 镜像 | 选择说明 |
-| --- | --- | --- |
-| NVIDIA | [NVIDIA NGC · PyTorch](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/pytorch) | 选择与宿主机驱动兼容的版本，启动容器时传入 `--gpus all`。 |
-| 沐曦 C500 | [沐曦软件下载](https://developer.metax-tech.com/softnova) · [本项目使用的镜像和启动命令](docs/platform/MAIN_EXPERIMENTS.md#1-下载仓库启动容器) | 使用带 mcPyTorch 和 cuBridge 的 `maca-pytorch:3.8.1.2-torch2.10-py312-ubuntu24.04-amd64`。 |
-| 寒武纪 MLU590 | [寒武纪开发者社区](https://developer.cambricon.com/) · [PyTorch 版本配套表](https://github.com/Cambricon/torch_mlu#版本配套关系) | 选择支持 MLU590、带 Neuware 和 `torch_mlu` 的训练镜像。 |
-| 昇腾 910B | [昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub) | 选择适用于 910B 的 PyTorch 训练镜像，配套 CANN 和 `torch_npu`。 |
-
-在 Linux 宿主机下载代码。
+### 安装
 
 ```bash
+mkdir -p up-work && cd up-work
 git clone --branch codex/readme-platform-guide --single-branch https://github.com/jingfengou/UP-MultiVendor.git
+```
+
+**沐曦 C500 · 实验镜像**（宿主机已装 MACA 3.8.1 配套驱动）
+
+```bash
+docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm-size=16g \
+  -v "$PWD:/work" -w /work/UP-MultiVendor -e PLATFORM=metax_cuda \
+  -e CUDA_HOME=/opt/maca/tools/cu-bridge -e CUDA_VISIBLE_DEVICES=0,1,2,3 \
+  cr.metax-tech.com/public-library/maca-pytorch:3.8.1.2-torch2.10-py312-ubuntu24.04-amd64 bash
+```
+
+```bash
+# 在容器内执行
+apt-get update && apt-get install -y git curl unzip util-linux build-essential libgl1 libglib2.0-0t64 ca-certificates
+/opt/conda/bin/python3 -m venv --system-site-packages .venv-metax_cuda
+```
+
+**NVIDIA A800 / A100 · 本机环境**（Ubuntu 24.04，已装 CUDA Toolkit 12.6）
+
+```bash
 cd UP-MultiVendor
+export PLATFORM=nvidia CUDA_HOME=/usr/local/cuda CUDA_VISIBLE_DEVICES=0,1,2,3
+sudo apt-get update && sudo apt-get install -y python3.12-venv python3.12-dev build-essential curl unzip util-linux libgl1 libglib2.0-0t64
+python3.12 -m venv .venv-nvidia
 ```
 
-按厂商说明启动容器并映射显卡，在 `docker run` 中加入 `--shm-size=2g -v "$PWD:/work/UP-MultiVendor" -w /work/UP-MultiVendor`，然后在容器内的 Bash 安装 UP。已有厂商 PyTorch 环境也可直接在仓库根目录安装。UP 无需单独激活，如果 PyTorch 位于 Conda 或 venv 环境中，先激活该环境。
+**安装 UP**（NVIDIA 与沐曦共用）
 
 ```bash
-PLATFORM=nvidia  # 可切换为 nvidia / metax_cuda / cambricon_mlu / ascend_npu
-python -m pip install "setuptools>=64" wheel -r requirements.txt
-python -m pip install --no-build-isolation --no-deps -e .
-if [ "$PLATFORM" = metax_cuda ]; then
-  CUDA_HOME=/opt/maca/tools/cu-bridge UP_BUILD_PLATFORM=metax_cuda MAX_JOBS=2 \
-    python setup.py build_ext --inplace
-fi
+source ".venv-$PLATFORM/bin/activate"
+TASK=yolox-s  # 可选 yolox-s / resnet50 / yolo26-det / yolo26-cls / detr
+bash scripts/main_experiment.sh install "$TASK"
 ```
 
-### 2. Training
+安装脚本读取 [requirements](requirements/runtime.txt)，通过 [setup.py](setup.py) 安装 UP 并编译平台算子。
 
-用同一条命令在单卡上训练 [ResNet50](configs/cls/resnet/res50.yaml)。下面用 scikit-learn 自带的手写数字数据做十分类，160 张训练、40 张验证。数据随安装依赖提供。
-
-<details>
-<summary>准备示例数据（首次运行，展开复制）</summary>
+### 训练（NVIDIA / 沐曦 C500）
 
 ```bash
-mkdir -p runs/quickstart
-python - <<'PY'
-from pathlib import Path
-from PIL import Image
-from sklearn.datasets import load_digits
-from sklearn.model_selection import train_test_split
-
-root = Path("runs/quickstart/images")
-(root / "meta").mkdir(parents=True, exist_ok=True)
-digits = load_digits()
-train, val = train_test_split(range(len(digits.target)), train_size=160, test_size=40,
-                              stratify=digits.target, random_state=42)
-for split, indices in [("train", train), ("val", val)]:
-    (root / split).mkdir(exist_ok=True)
-    with (root / "meta" / f"{split}.txt").open("w") as manifest:
-        for i in indices:
-            name = f"{i}.png"
-            pixels = (digits.images[i] * 255 / 16).astype("uint8")
-            Image.fromarray(pixels).convert("RGB").save(root / split / name)
-            print(name, digits.target[i], file=manifest)
-PY
+# 分类任务先用已获 ImageNet-1K 访问权限的账号执行 hf auth login
+bash scripts/main_experiment.sh prepare "$TASK"       # 下载数据并准备任务依赖
+bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
 ```
-
-</details>
-
-在刚才选好 `PLATFORM` 的同一终端，从仓库根目录执行。训练一轮后会自动验证。
-
-```bash
-(
-  cd runs/quickstart || exit 1
-  python -m up train --ng 1 --config ../../configs/cls/resnet/res50.yaml \
-    --opts runtime.platform "$PLATFORM" \
-      net.base_cls_head-kwargs.num_classes 10 \
-      net.base_cls_postprocess-kwargs.cls_loss.kwargs.num_classes 10 \
-      dataset.train.batch_sampler.kwargs.batch_size 8 \
-      trainer.max_epoch 1 trainer.test_freq 1 trainer.save_freq 1 \
-      saver.save_dir "$PLATFORM/checkpoints" saver.results_dir "$PLATFORM/results"
-)
-```
-
-训练完成后，在 `runs/quickstart/<平台>/checkpoints/` 下可以看到 `ckpt_latest.pth` 和 `ckpt_best.pth`。这组命令已在 NVIDIA RTX 4090 和沐曦 C500 上跑完训练与验证，寒武纪 MLU590 和昇腾 910B 待真机验证。
-
-复现上表精度请使用[四卡主实验配置与完整数据](docs/platform/MAIN_EXPERIMENTS.md)。已有模型包可以直接[对一张图片做预测](docs/platform/RELEASE.md)。
 
 ### 接入新的显卡
 
