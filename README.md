@@ -14,7 +14,7 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 | YOLO26s 分类 | ImageNet-1K Top-1 | 75.232%（A100） | 75.172%（−0.080%） | 55.0% |
 | DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 76.4% |
 
-[具体实验情况](docs/platform/MAIN_EXPERIMENTS.md)
+[主实验结果与复现](docs/platform/MAIN_EXPERIMENTS.md)
 
 ## Quickstart
 
@@ -80,4 +80,4 @@ bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
 
 ## 许可证
 
-本仓库使用 [Apache License 2.0](LICENSE)。外部模型和依赖的许可见[来源与许可](docs/platform/ARCHITECTURE.md#来源与许可)。
+本仓库沿用 UP 的 [Apache License 2.0](LICENSE)。第三方许可见 [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics/blob/v8.3.225/LICENSE)、[YOLO26](https://github.com/ultralytics/ultralytics/blob/v8.4.0/LICENSE) 和 [DETR](up/tasks/det/plugins/detr/official/LICENSE)。

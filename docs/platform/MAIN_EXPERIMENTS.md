@@ -107,9 +107,15 @@ bash scripts/main_experiment.sh install "$TASK"
 ## 3. 准备数据，选择精度或效率任务
 
 ```bash
-bash scripts/main_experiment.sh prepare "$TASK"       # 每个任务准备一次
-MODE=efficiency                                     # accuracy 跑完整训练及最佳权重评测
-bash scripts/main_experiment.sh run "$TASK" "$MODE"
+# ImageNet-1K 任务先用有数据集访问权限的账号执行 hf auth login
+bash scripts/main_experiment.sh prepare "$TASK"
+```
+
+按需运行对应实验。五项任务共用[启动脚本](../../scripts/main_experiment.sh)。
+
+```bash
+bash scripts/main_experiment.sh run "$TASK" accuracy    # 完整训练并评测最佳权重
+bash scripts/main_experiment.sh run "$TASK" efficiency  # 四卡前十轮计时
 ```
 
 `prepare` 准备数据、权重、标签和计时工具。宿主机 `up-reproduction/up-bench/data/` 下，分类用 `imagenet/{train,val}/`，检测用 `coco/{images,annotations}/`。
@@ -122,7 +128,12 @@ bash scripts/main_experiment.sh run "$TASK" "$MODE"
 
 **效率**　`efficiency.json` 中，`mean_card_s` 对应表 1，`raw_card_s_by_epoch` 为每轮卡秒，`per_rank_s` 为逐轮逐卡秒数。`efficiency-*/gpu-timing/` 保存原始计时，`experiment.yaml`、`efficiency-*/recipe.yaml` 和 `environment.txt` 保存配置与环境。
 
-**精度**　训练结束后自动评测最佳权重。
+**精度**　脚本用同一份 YAML [训练](../../scripts/train.sh)并[评测](../../scripts/evaluate.sh)最佳权重。已有 checkpoint 可单独复测，将 `CHECKPOINT` 换为实际文件路径。
+
+```bash
+CHECKPOINT=/path/to/outputs/checkpoints/ckpt_best.pth
+bash scripts/main_experiment.sh evaluate "$TASK" "$CHECKPOINT"
+```
 
 | 任务 | 文件 | 与主表对照的指标 |
 | --- | --- | --- |
