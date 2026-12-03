@@ -66,7 +66,7 @@ git -C "$DETR_SOURCE" checkout --detach 29901c51d7fe8712168b8d0d64351170bc0f83e0
 
 ## 3. 平台验收
 
-1. 跑 [厂商接入指南的设备探针](ADDING_VENDOR.md#5-寒武纪与昇腾验收)，核对当前设备、前向、梯度、CNCL/HCCL。再用独立测试目录确认单卡前后向、优化器更新、保存和加载，以及双卡通信。
+1. 跑 [接入指南的设备检查](ADDING_VENDOR.md#3-验收)，核对当前设备、前向和梯度。再用独立测试目录确认单卡前后向、优化器更新、保存和加载，以及双卡通信。
 2. FAIR ResNet50、YOLOX-S 和 DETR 三份 YAML 显式设置了 `runtime.dnn`。厂商需在各自 `runtime.py::Backend.configure_dnn` 中映射可支持的计算库策略并记录实测值，当前模板会对未映射的选项报错。诊断其他功能时可在同目录复制 YAML，在诊断配置中将 `runtime.dnn` 设为空映射 `{}`。正式结果需注明计算库策略差异。
 3. 两份 YOLO26s 配置使用的上游 AMP 检查会调用 `torch.cuda.get_device_name`。适配时在 [YOLO26ForUP.check_amp](../../up/tasks/det/plugins/yolo26/models/model.py) 接入厂商检查，核对 FP16 前后向、GradScaler 溢出跳步及恢复。若用 `trainer.execution.amp_check false` 跳过该探针，要先完成独立的厂商 AMP 验证，并保持 `runtime.fp16 true`。YOLOX-S 还需核对 [NMS](../../up/platform/ops.py) 和 OTA `overlap`，YOLO26s 验证需检查多卡汇总和在目标设备上的精度。
 4. 四卡通过短训练及完整验证后再启动正式训练。卡数确需调整时，训练命令须同时设置 `runtime.expected_world_size` 和每卡 batch，使全局 batch 等于表中数值。ResNet50、YOLOX-S 的字段是 `dataset.train.batch_sampler.kwargs.batch_size`，YOLO26s、DETR 是 `dataset.train.batch_size`。保留学习率、精度、轮数和基础 seed，记录每卡 batch 对 BN 和采样的影响。
