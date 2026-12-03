@@ -44,6 +44,27 @@ NPU / MLU 的显式 DNN 选项目前需要厂商映射；不支持的选项直�
 
 `runtime.platform=cambricon_mlu` 或 `ascend_npu` 会直接选中各自 `runtime.py` 的 `Backend` 类。公共启动器和子进程按同一配置选后端，在通信初始化前绑定逻辑卡号。独立分发的后端可由 `PLUGINPATH` 加载，在 `setup_runtime()` 前调用 `up.runtime.register_backend(..., backend_class=自定义类, replace=True)` 覆盖已有厂商。
 
+#### 注册一个新平台
+
+在新平台插件的 `__init__.py` 中分别注册运行时和算子。下面的 `example`、`device_type`、通信后端和扩展模块名需换成厂商 SDK 注册的实际名称。`NativeOps` 放在同一个插件的 `native_ops.py`，按下一节的接口实现。
+
+```python
+from up.platform.native import register_native_ops
+from up.runtime import register_backend
+
+from .native_ops import NativeOps
+
+register_backend(
+    "example",
+    device_type="example_device",
+    dist_backend="example_collective",
+    extension="torch_example",
+)
+register_native_ops("example", NativeOps)
+```
+
+设备 API 有差异时，在 `register_backend` 中传入 `backend_class=Backend`，让 `Backend` 继承 [RuntimeBackend](../../up/runtime/backend.py) 并覆盖上表相应方法。将 `PLUGINPATH` 设为插件包目录的绝对路径，在任务配置中设置 `runtime.platform: example`。启动 UP 时，每个进程都会导入插件并完成注册。检测模型还需检查[连续坐标 NMS 的分派](../../up/platform/ops.py)，新平台默认使用共享 Torch 实现。
+
 ### 3. 绑定专用操作
 
 契约位于 `up/platform/native.py::NativeOps`；实现位于 `up/platform/<vendor>/native_ops.py`。方法 docstring 列出参数、dtype、布局、坐标、空输入和梯度要求。NVIDIA 参考位于 `up/platform/nvidia/native_ops.py` 与 `up/extensions/csrc/`。
