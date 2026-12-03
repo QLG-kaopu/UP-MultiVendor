@@ -6,6 +6,8 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 任务启动时，框架先按 `runtime.platform` 选择显卡平台，再构建模型。各平台共用同一套模型代码。厂商运行时支持单卡运行和多卡协同，专用算子用于加速模型中的关键计算。
 
+![UP-MultiVendor 架构。橙色表示启动时选择的显卡平台，其运行时支持单卡和多卡执行，专用算子用于加速关键计算。蓝色表示 UP 的任务组件，以 YOLOX-S 为例，数据读取与变换后依次经过骨干网络、特征融合、检测头和后处理。](docs/platform/images/up-framework.png)
+
 ## 适配结果
 
 NVIDIA 和沐曦 C500 已完成以下五项训练。分类报告 ImageNet-1K 验证集的 Top-1 准确率，检测报告 COCO val2017 的框检测 AP（IoU 0.50–0.95）。
