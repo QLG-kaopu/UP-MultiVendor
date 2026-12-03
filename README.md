@@ -2,9 +2,9 @@
 
 UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/United-Perception) 实现的多平台通用感知任务框架，支持图像分类和目标检测的训练、验证与推理。
 
-UP 基于分布式 PyTorch，将数据加载、预处理、骨干网络（Backbone）、任务头（Head）和后处理拆成可组合的组件，用 YAML 配置把它们组装为不同的任务。本项目在启动时通过 `runtime.platform` 选择显卡平台，各厂商共用这套模型和任务流程。运行时负责设备绑定、混合精度和多卡通信，框匹配、检测框去重等专用算子按平台调用。
+我们沿用 UP 的组件化设计，用 YAML 配置数据如何读取和变换，以及模型由哪些组件组成。例如，[YOLOX-S](configs/det/yolox/yolox_small.yaml) 的骨干网络提取特征，特征融合网络整合不同尺度的信息，检测头的输出再交给该模型的后处理模块。
 
-![UP-MultiVendor 架构。蓝色是 UP 的任务流程：数据加载和预处理后，Backbone 提取特征，Head 输出用于计算训练损失或生成预测。橙色是多平台扩展：启动时由 runtime.platform 选择厂商运行时和专用算子。](docs/platform/images/up-framework.png)
+任务启动时，框架先按 `runtime.platform` 选择显卡平台，再构建模型。各平台共用同一套模型代码。厂商运行时支持单卡运行和多卡协同，专用算子用于加速模型中的关键计算。
 
 ## 适配结果
 
