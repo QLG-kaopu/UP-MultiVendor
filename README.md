@@ -78,17 +78,6 @@ bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
 
 [接入指南](docs/platform/ADDING_VENDOR.md)
 
-## 引用
-
-引用本项目时，请注明实验使用的 Git 提交，以便读者找到相同版本。
-
-```bibtex
-@misc{up_multivendor,
-  title = {{UP-MultiVendor}},
-  howpublished = {\url{https://github.com/jingfengou/UP-MultiVendor}}
-}
-```
-
 ## 许可证
 
 本仓库使用 [Apache License 2.0](LICENSE)。外部模型和依赖的许可见[来源与许可](docs/platform/ARCHITECTURE.md#来源与许可)。
