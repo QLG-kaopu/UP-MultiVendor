@@ -16,13 +16,35 @@ register_backend("example", device_type="example_device",
 register_native_ops("example", NativeOps)
 ```
 
-把 `example` 换成平台注册名，其余三项分别填 `torch` 设备名、`torch.distributed` 通信后端名和厂商设备模块名。厂商 Torch 已内建设备时可省略 `extension`。设备 API 有差异时，在插件的 `runtime.py` 继承 [RuntimeBackend](../../up/runtime/backend.py)，通过 `backend_class=Backend` 注册，按需覆盖选卡、同步、显存、随机状态、AMP、DNN 策略或 SyncBN。
+把 `example` 换成平台注册名，其余三项分别填 `torch` 设备名、`torch.distributed` 通信后端名和厂商设备模块名。厂商 Torch 已内建设备时可省略 `extension`。
 
 ```bash
 # 在仓库根目录执行
 export PLATFORM=example PLUGINPATH="$PWD/plugins/example" TASK=yolox-s
 bash scripts/main_experiment.sh install "$TASK"
 ```
+
+### 运行时适配接口
+
+厂商 SDK 与下表兼容时，直接使用 [RuntimeBackend](../../up/runtime/backend.py)。有差异时，在插件 `runtime.py` 定义 `class Backend(RuntimeBackend)`，在 `__init__.py` 导入 `Backend`，并给 `register_backend` 传入 `backend_class=Backend`。只覆盖有差异的项。
+
+| 后端方法或属性 | 接口约定 |
+| --- | --- |
+| `set_device(local_rank)` | 按可见逻辑卡号绑定当前进程，在初始化通信前完成。设备不可用或卡号越界时报错。 |
+| `device` | 返回当前进程绑定的 `torch.device`，含设备类型和卡号。 |
+| `module` | 默认取 `torch.<device_type>`。若 SDK 签名不同，在 `Backend.__init__` 调用 `super().__init__(platform, purpose=purpose)` 后，将 `self.module` 设为提供下表接口的适配器。 |
+| `memory_available(device, needed_memory, reserve_bytes=0.5 * 1024**3)` | 返回 `bool`。按字节判断 `needed_memory < 总显存 − 已分配显存 − 预留量`。 |
+| `amp` | 提供 `autocast(enabled=...)` 和 `GradScaler(enabled=...)`。scaler 需支持 `scale`、`unscale_`、`step`、`update`、`get_scale`、`state_dict`、`load_state_dict`，保留溢出跳步和状态恢复。 |
+| `configure_dnn(options=None, legacy_nocudnn=None)` | 将配方请求的 `enabled`、`benchmark`、`deterministic`、`allow_tf32` 映射到厂商计算库。TF32 涵盖卷积和矩阵乘，遇到不支持的显式选项时报错。 |
+| `sync_batch_norm(input, weight, bias, mean, variance, eps, momentum, group)` | 在指定进程组同步统计量，更新运行均值和方差。输出与输入同形状、同设备，保留输入及仿射参数的梯度。 |
+
+| `module` 需要提供的函数 | 返回值或行为 |
+| --- | --- |
+| `is_available()`、`device_count()`、`current_device()`、`set_device(index)` | 依次返回可用性（`bool`）、可见卡数（`int`）、当前卡号（`int`），或绑定指定卡。 |
+| `get_device_name(device)`、`get_device_properties(index)` | 返回设备名（`str`）和设备属性对象，其 `total_memory` 以字节计。 |
+| `memory_allocated(device=None)`、`max_memory_allocated(device=None)`、`reset_peak_memory_stats()` | 查询当前和峰值已分配字节数，或重置峰值统计。 |
+| `empty_cache()`、`synchronize()` | 分别释放闲置缓存、等待设备任务完成。 |
+| `manual_seed(seed)`、`get_rng_state()`、`set_rng_state(state)` | 设置设备随机种子，保存和恢复同一厂商的 RNG 状态。 |
 
 ## 2. 实现原生专用算子
 
