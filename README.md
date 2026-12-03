@@ -26,39 +26,87 @@ NVIDIA 和沐曦 C500 已完成以下五项训练。分类报告 ImageNet-1K 验
 
 ## Quickstart
 
-### 在沐曦 C500 或寒武纪 MLU590 上训练 ResNet50
+### 1. 安装
 
-先进入相应的 Linux 环境，安装匹配的驱动、SDK、PyTorch 和 TorchVision。C500 使用 MACA PyTorch 和 cuBridge；MLU590 使用 Neuware 和 `torch_mlu`。MLU590 已接入训练入口，真机训练待验证。
+选择与宿主机驱动匹配的厂商镜像，镜像内需提供 Python 3.10+、PyTorch 和 TorchVision。
+
+| 平台 | 镜像 | 选择说明 |
+| --- | --- | --- |
+| NVIDIA | [NVIDIA NGC · PyTorch](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/pytorch) | 选择与宿主机驱动兼容的版本，启动容器时传入 `--gpus all`。 |
+| 沐曦 C500 | [沐曦软件下载](https://developer.metax-tech.com/softnova) · [本项目使用的镜像和启动命令](docs/platform/MAIN_EXPERIMENTS.md#1-下载仓库启动容器) | 使用带 mcPyTorch 和 cuBridge 的 `maca-pytorch:3.8.1.2-torch2.10-py312-ubuntu24.04-amd64`。 |
+| 寒武纪 MLU590 | [寒武纪开发者社区](https://developer.cambricon.com/) · [PyTorch 版本配套表](https://github.com/Cambricon/torch_mlu#版本配套关系) | 选择支持 MLU590、带 Neuware 和 `torch_mlu` 的训练镜像。 |
+| 昇腾 910B | [昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub) | 选择适用于 910B 的 PyTorch 训练镜像，配套 CANN 和 `torch_npu`。 |
+
+在 Linux 宿主机下载代码。
 
 ```bash
-git clone https://github.com/jingfengou/UP-MultiVendor.git
+git clone --branch codex/readme-platform-guide --single-branch https://github.com/jingfengou/UP-MultiVendor.git
 cd UP-MultiVendor
-python -m pip install -r requirements.txt
-python -m pip install --no-deps -e .
 ```
 
-在 **C500** 环境中选择平台并编译一次 UP 算子：
+按厂商说明启动容器并映射显卡，在 `docker run` 中加入 `--shm-size=2g -v "$PWD:/work/UP-MultiVendor" -w /work/UP-MultiVendor`，然后在容器内的 Bash 安装 UP。已有厂商 PyTorch 环境也可直接在仓库根目录安装。UP 无需单独激活，如果 PyTorch 位于 Conda 或 venv 环境中，先激活该环境。
 
 ```bash
-PLATFORM=metax_cuda
-UP_BUILD_PLATFORM=metax_cuda MAX_JOBS=2 python setup.py build_ext --inplace
+PLATFORM=nvidia  # 可切换为 nvidia / metax_cuda / cambricon_mlu / ascend_npu
+python -m pip install "setuptools>=64" wheel -r requirements.txt
+python -m pip install --no-build-isolation --no-deps -e .
+if [ "$PLATFORM" = metax_cuda ]; then
+  CUDA_HOME=/opt/maca/tools/cu-bridge UP_BUILD_PLATFORM=metax_cuda MAX_JOBS=2 \
+    python setup.py build_ext --inplace
+fi
 ```
 
-在 **MLU590** 环境中选择平台：
+### 2. Training
+
+用同一条命令在单卡上训练 [ResNet50](configs/cls/resnet/res50.yaml)。下面用 scikit-learn 自带的手写数字数据做十分类，160 张训练、40 张验证。数据随安装依赖提供。
+
+<details>
+<summary>准备示例数据（首次运行，展开复制）</summary>
 
 ```bash
-PLATFORM=cambricon_mlu
+mkdir -p runs/quickstart
+python - <<'PY'
+from pathlib import Path
+from PIL import Image
+from sklearn.datasets import load_digits
+from sklearn.model_selection import train_test_split
+
+root = Path("runs/quickstart/images")
+(root / "meta").mkdir(parents=True, exist_ok=True)
+digits = load_digits()
+train, val = train_test_split(range(len(digits.target)), train_size=160, test_size=40,
+                              stratify=digits.target, random_state=42)
+for split, indices in [("train", train), ("val", val)]:
+    (root / split).mkdir(exist_ok=True)
+    with (root / "meta" / f"{split}.txt").open("w") as manifest:
+        for i in indices:
+            name = f"{i}.png"
+            pixels = (digits.images[i] * 255 / 16).astype("uint8")
+            Image.fromarray(pixels).convert("RGB").save(root / split / name)
+            print(name, digits.target[i], file=manifest)
+PY
 ```
 
-两端从仓库根目录运行同一条单卡训练命令。按[示例配置](configs/cls/resnet/res50.yaml)将 ImageNet-1K 放在 `images/train/` 和 `images/val/` 下，`images/meta/train.txt` 和 `images/meta/val.txt` 每行填写相对对应目录的图片路径、一个空格和从 0 开始的类别编号。
+</details>
+
+在刚才选好 `PLATFORM` 的同一终端，从仓库根目录执行。训练一轮后会自动验证。
 
 ```bash
-python -m up train --ng 1 --config configs/cls/resnet/res50.yaml \
-  --opts runtime.platform "$PLATFORM" \
-    saver.save_dir "runs/$PLATFORM/checkpoints" saver.results_dir "runs/$PLATFORM/results"
+(
+  cd runs/quickstart || exit 1
+  python -m up train --ng 1 --config ../../configs/cls/resnet/res50.yaml \
+    --opts runtime.platform "$PLATFORM" \
+      net.base_cls_head-kwargs.num_classes 10 \
+      net.base_cls_postprocess-kwargs.cls_loss.kwargs.num_classes 10 \
+      dataset.train.batch_sampler.kwargs.batch_size 8 \
+      trainer.max_epoch 1 trainer.test_freq 1 trainer.save_freq 1 \
+      saver.save_dir "$PLATFORM/checkpoints" saver.results_dir "$PLATFORM/results"
+)
 ```
 
-复现上表精度时，请使用[主实验复现指南](docs/platform/MAIN_EXPERIMENTS.md)。已有模型包可以直接[对一张图片做预测](docs/platform/RELEASE.md)。
+训练完成后，在 `runs/quickstart/<平台>/checkpoints/` 下可以看到 `ckpt_latest.pth` 和 `ckpt_best.pth`。这组命令已在 NVIDIA RTX 4090 和沐曦 C500 上跑完训练与验证，寒武纪 MLU590 和昇腾 910B 待真机验证。
+
+复现上表精度请使用[四卡主实验配置与完整数据](docs/platform/MAIN_EXPERIMENTS.md)。已有模型包可以直接[对一张图片做预测](docs/platform/RELEASE.md)。
 
 ### 接入新的显卡
 
