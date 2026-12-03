@@ -67,9 +67,12 @@ bash scripts/main_experiment.sh prepare "$TASK"       # 下载数据并准备任
 bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
 ```
 
-### 接入新的显卡
+### 新平台适配
 
-先注册厂商的 PyTorch 设备和通信后端，让 UP 能选卡并启动训练。再按目标模型补齐专用算子，例如 YOLOX-S 用 `overlap` 匹配候选框，用 `nms` 去掉重复检测框。设备接口、函数签名和单卡、多卡验证步骤见[厂商接入指南](docs/platform/ADDING_VENDOR.md)。
+- **运行时**用 `register_backend()` 注册设备和通信后端，按平台需要适配 `set_device()`、`configure_dnn()`、`sync_batch_norm()`。
+- **专用算子**按模型需要实现 `overlap()`、`naive_nms()`、`roi_align()` 等，用 `register_native_ops()` 注册。
+
+[接入指南](docs/platform/ADDING_VENDOR.md) · [寒武纪 MLU590](up/platform/cambricon_mlu/README.md) · [昇腾 910B](up/platform/ascend_npu/README.md)
 
 ## 引用
 
