@@ -12,21 +12,44 @@ C500 括号内的相对精度差 = `(C500 − 改版 UP NVIDIA) / 改版 UP NVID
 
 ## 训练效率
 
-以下计时均使用改版 UP。每轮累加四张 A800 或四张 C500 的训练计算内核时间，再取前十轮的平均值。卡秒越少，完成一轮所用的 GPU 计算时间越短。计时排除 CPU 读文件与预处理、卡间通信、独立内存复制、验证和保存。
+### 表 1　原始实验记录（GPU 卡秒/轮）
 
-| 任务 | 训练精度 | A800 卡秒/轮 | C500 卡秒/轮 | 速度比 C500/A800 | FP32 矩阵 | FP32 矢量 | AMP 按 FP16 矩阵 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FAIR ResNet50 | FP32 | 2,655.6 | 2,360.3 | 1.125× | 73.1% | 146.3% | — |
-| YOLOX-S | AMP | 584.3 | 903.0 | 0.647× | 42.1% | 84.1% | 84.1% |
-| YOLO26s 检测 | AMP | 627.9 | 790.1 | 0.795× | 51.7% | 103.3% | 103.3% |
-| YOLO26s 分类 | AMP | 547.9 | 646.9 | 0.847× | 55.0% | 110.1% | 110.1% |
-| DETR R50 | FP32 | 5,602.3 | 4,768.1 | 1.175× | 76.4% | 152.7% | — |
+每轮累加四张卡的训练计算时间，取前十轮均值。计时排除 CPU 读盘与预处理、卡间通信、独立内存复制、验证和保存。
 
-速度比 = A800 卡秒 ÷ C500 卡秒。相对效率 = 速度比 ÷ 同口径峰值比（C500 / A800）。A800 自比为 100%，绝对利用率还需要每轮实际 FLOPs。三项 AMP 的各列共用同一次训练计时。
+| 任务 | 数据集 / 输入 | 每卡 batch / 精度 | 步/卡/轮 | UP · A800 | UP · C500 | 作者源码复跑 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| FAIR ResNet50 | ImageNet-1K，224 | 64 / FP32 | 5,005 | 2,655.6 | 2,360.3 | 3,063.9（A800） |
+| YOLOX-S | COCO，UP 448–832，作者 480–800 | 16 / AMP | 1,849 | 584.3 | 903.0 | 571.7（A800） |
+| YOLO26s 检测 | COCO，640 | 32 / AMP | 925 | 627.9 | 790.1 | 657.8（A100） |
+| YOLO26s 分类 | ImageNet-1K，224 | 64 / AMP | 5,005 | 547.9 | 646.9 | 564.6（A100） |
+| DETR R50 | COCO，多尺度 | 8 / FP32 | 3,696 | 5,602.3 | 4,768.1 | 3,307.2（A800） |
 
-峰值单位为 TFLOP/s。NVIDIA A100/A800 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也走这条路径。C500 采用[正睿整机规格](https://www.zrway.com/api/product/getFeatureModule/?sku=1004895)，FP32 矩阵 30、矢量 15，FP16 矩阵 240；沐曦尚未确认实测板型的分项峰值，以及矩阵项的稀疏性和累加精度。FP16 列按两者均适用稠密运算折算，NVIDIA 的稠密 FP16 为 312。
+### 表 2　不同口径的单卡峰值（TFLOP/s）
 
-[逐卡计时、厂商规格及折算示例](https://github.com/jingfengou/up-model-verify/blob/main/results/epoch-efficiency.md)
+| 计算口径 | A100 SXM4 40 GB | A800 SXM4 80 GB | C500 | C500 / A800 |
+| --- | ---: | ---: | ---: | ---: |
+| FP32 矩阵（严格 FP32） | 19.5 | 19.5 | 30 | 1.538× |
+| FP32 矢量 | 19.5 | 19.5 | 15 | 0.769× |
+| FP16 矩阵 | 312 | 312 | 240 | 0.769× |
+| BF16 矩阵 | 312 | 312 | 240 | 0.769× |
+| TF32 矩阵 | 156 | 156 | 120 | 0.769× |
+| FP16 通用算术 | 78 | — | — | — |
+| BF16 通用算术 | 39 | — | — | — |
+| 结构化稀疏矩阵（TF32 / FP16 / BF16） | 312 / 624 / 624 | 312 / 624 / 624 | — | — |
+
+NVIDIA 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也用这条路径。C500 取正睿整机规格，实测板型的分项峰值待沐曦确认。FP16、BF16、TF32 矩阵按稠密规格比较，正睿未注明稀疏性和累加精度。[A100 白皮书](https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf) · [A800 规格](https://www.deepbaytech.com/images/nvidia-a800-datasheet-nvidia-a4-2521686-zhCN.pdf) · [正睿 C500 规格](https://www.zrway.com/api/product/getFeatureModule/?sku=1004895)
+
+### 表 3　C500 相对 A800 的训练效率（A800 = 100%）
+
+| 任务 | 训练精度 | 速度比 C500/A800 | 按 FP32 矩阵 | 按 FP32 矢量 | 按 FP16 矩阵 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| FAIR ResNet50 | FP32 | 1.125× | 73.1% | 146.3% | — |
+| YOLOX-S | AMP | 0.647× | 42.1% | 84.1% | 84.1% |
+| YOLO26s 检测 | AMP | 0.795× | 51.7% | 103.3% | 103.3% |
+| YOLO26s 分类 | AMP | 0.847× | 55.0% | 110.1% | 110.1% |
+| DETR R50 | FP32 | 1.175× | 76.4% | 152.7% | — |
+
+速度比 = 表 1 的 UP A800 卡秒 ÷ UP C500 卡秒。相对效率 = 速度比 ÷ 表 2 的同口径峰值比。三项 AMP 的各列共用同一次训练计时。
 
 ## 1. 下载仓库，启动容器
 
@@ -55,7 +78,7 @@ docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm
 
 **其他已接入的显卡**：用厂商镜像和设备参数启动四卡容器，挂载 `-v "$PWD:/work"`，设置 `-w /work/UP-MultiVendor`，用 `-e PLATFORM=平台注册名` 选择后端。[新显卡接入指南](ADDING_VENDOR.md)
 
-## 2. 安装并激活精度与效率共用的环境
+## 2. 安装并激活环境
 
 ```bash
 set -euo pipefail
@@ -68,8 +91,6 @@ apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
   git curl unzip util-linux build-essential libgl1 libglib2.0-0t64 python3.12-dev python3.12-venv ca-certificates
 ```
 
-按实际显卡执行一行，再激活环境。
-
 | 显卡 | 创建环境 |
 | --- | --- |
 | NVIDIA A800 / A100 | `/usr/bin/python3.12 -m venv "$VENV"` |
@@ -81,7 +102,7 @@ source "$VENV/bin/activate"
 bash scripts/main_experiment.sh install "$TASK"
 ```
 
-依赖文件按任务自动安装。全部任务用 [runtime.txt](../../requirements/runtime.txt)，分类另用 [imagenet-data.txt](../../requirements/imagenet-data.txt)，YOLO26 另用 [yolo26.txt](../../requirements/yolo26.txt)。
+`install` 按任务安装依赖。全部任务用 [runtime.txt](../../requirements/runtime.txt)，分类另用 [imagenet-data.txt](../../requirements/imagenet-data.txt)，YOLO26 另用 [yolo26.txt](../../requirements/yolo26.txt)。
 
 ## 3. 准备数据，选择精度或效率任务
 
@@ -91,15 +112,17 @@ MODE=efficiency                                     # accuracy 跑完整训练�
 bash scripts/main_experiment.sh run "$TASK" "$MODE"
 ```
 
-数据在宿主机 `up-reproduction/up-bench/data/` 下。分类任务共用 `imagenet/{train,val}/`，检测任务共用 `coco/images/` 和 `coco/annotations/`。`prepare` 同时获取所需权重、标签和固定版本的计时工具。五项任务都用表首列链接的训练 YAML。`efficiency` 叠加[计时配置](../../configs/benchmarks/efficiency.yaml)，按完整配方的学习率和增强计划从第 1 轮运行到第 10 轮。其他后端需能导出含设备计算内核的 profiler 事件。
+`prepare` 准备数据、权重、标签和计时工具。宿主机 `up-reproduction/up-bench/data/` 下，分类用 `imagenet/{train,val}/`，检测用 `coco/{images,annotations}/`。
+
+两种模式共用页首 `TASK` 对应的训练 YAML。`efficiency` 叠加[四卡十轮计时配置](../../configs/benchmarks/efficiency.yaml)，沿用完整训练的学习率和增强计划。新平台计时需支持设备内核 profiler 事件。
 
 ## 4. 查看结果
 
 在终端打印的 `Run directory` 下查看结果。
 
-**训练效率**：`efficiency.json` 的 `mean_card_s` 对应表中的平均卡秒/轮，`raw_card_s_by_epoch` 为每轮四卡之和，`per_rank_s` 为逐轮逐卡计算秒。`efficiency-*/gpu-timing/` 保存原始计时，`experiment.yaml`、`efficiency-*/recipe.yaml` 和 `environment.txt` 记录实际运行配置和环境。
+**效率**　`efficiency.json` 中，`mean_card_s` 对应表 1，`raw_card_s_by_epoch` 为每轮卡秒，`per_rank_s` 为逐轮逐卡秒数。`efficiency-*/gpu-timing/` 保存原始计时，`experiment.yaml`、`efficiency-*/recipe.yaml` 和 `environment.txt` 保存配置与环境。
 
-**训练精度**：`accuracy` 完成训练后自动评测最佳权重。
+**精度**　训练结束后自动评测最佳权重。
 
 | 任务 | 文件 | 与主表对照的指标 |
 | --- | --- | --- |
