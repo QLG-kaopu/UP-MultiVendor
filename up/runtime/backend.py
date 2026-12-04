@@ -304,5 +304,5 @@ def get_runtime():
     if _runtime is not None and _runtime.pid != os.getpid():
         _runtime = _create_runtime(_runtime.platform, _runtime.purpose)
     if _runtime is None:
-        _runtime = RuntimeBackend("nvidia")
+        _runtime = _create_runtime("nvidia", "training")
     return _runtime

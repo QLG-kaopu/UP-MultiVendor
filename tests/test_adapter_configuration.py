@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 import torch
 
 from tools import prepare_training_init
+from up.runtime import backend
 from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
 
 
@@ -59,3 +60,22 @@ class AdapterConfigurationTest(unittest.TestCase):
             )
             saved = torch.load(checkpoint, weights_only=True)["model"]
             torch.testing.assert_close(saved, network.state_dict())
+
+    def test_default_runtime_uses_registered_factory(self):
+        class DefaultAdapter(backend.RuntimeBackend):
+            pass
+
+        with (
+            patch.object(backend, "_runtime", None),
+            patch.dict(backend._PLATFORMS),
+            patch.dict(backend._backend_classes),
+        ):
+            backend.register_backend(
+                "nvidia",
+                device_type="cuda",
+                dist_backend="nccl",
+                backend_class=DefaultAdapter,
+                replace=True,
+            )
+            self.assertIsInstance(backend.get_runtime(), DefaultAdapter)
+            self.assertIs(backend.get_runtime(), backend.setup_runtime({}))
