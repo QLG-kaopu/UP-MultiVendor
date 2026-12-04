@@ -39,9 +39,10 @@ class Yolo11Runner(BaseRunner):
     def build_ema(self):
         self.ema = Yolo11EMA(self.model)
 
-    def resume_model(self):
-        super().resume_model()
-        ckpt = self.saver.load_pretrain_or_resume()
+    def resume_model(self, ckpt=None):
+        if ckpt is None:
+            ckpt = self.saver.load_pretrain_or_resume()
+        super().resume_model(ckpt)
         if not ckpt.get("ema"):
             self.ema.model.load_state_dict(self.model.state_dict())
         self.successful_updates = ckpt.get("yolo11", {}).get("successful_updates", 0)

@@ -337,8 +337,9 @@ class BaseRunner(object):
             self._initial_rng = rng_snapshot(self.runtime)
         logger.info(f"world size:{env.world_size}")
 
-    def resume_model(self):
-        ckpt = self.saver.load_pretrain_or_resume()
+    def resume_model(self, ckpt=None):
+        if ckpt is None:
+            ckpt = self.saver.load_pretrain_or_resume()
         load_target = self.model.module if isinstance(self.model, DDP) else self.model
         if self.execution and ckpt["model"]:
             load_target.load_state_dict(ckpt["model"], strict=True)
