@@ -39,6 +39,9 @@ def load_source(source, expected_digest):
             filename = getattr(existing, "__file__", None)
             if filename is None or Path(filename).resolve().parent != source / name:
                 raise RuntimeError("DETR import conflicts with package " + name)
-    if str(source) not in sys.path:
-        sys.path.insert(0, str(source))
+    source_path = str(source)
+    if sys.path[:1] != [source_path]:
+        if source_path in sys.path:
+            sys.path.remove(source_path)
+        sys.path.insert(0, source_path)
     return importlib.import_module("models")

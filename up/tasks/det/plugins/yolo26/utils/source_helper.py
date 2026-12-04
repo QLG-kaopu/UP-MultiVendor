@@ -45,7 +45,11 @@ def load_source(source, expected_digest):
         raise RuntimeError(
             "Run each YOLO version in a fresh process; another Ultralytics is loaded"
         )
-    sys.path.insert(0, str(source))
+    source_path = str(source)
+    if sys.path[:1] != [source_path]:
+        if source_path in sys.path:
+            sys.path.remove(source_path)
+        sys.path.insert(0, source_path)
     module = importlib.import_module("ultralytics")
     if Path(module.__file__).resolve().parent != source / "ultralytics":
         raise RuntimeError("Ultralytics was imported from a different source tree")

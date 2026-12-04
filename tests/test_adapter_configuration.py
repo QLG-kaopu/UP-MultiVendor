@@ -10,7 +10,9 @@ import torch
 
 from tools import prepare_training_init
 from up.runtime import backend
+from up.tasks.det.plugins.detr.utils import source_helper as detr_source
 from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
+from up.tasks.det.plugins.yolo26.utils import source_helper as yolo_source
 
 
 class AdapterConfigurationTest(unittest.TestCase):
@@ -79,3 +81,30 @@ class AdapterConfigurationTest(unittest.TestCase):
             )
             self.assertIsInstance(backend.get_runtime(), DefaultAdapter)
             self.assertIs(backend.get_runtime(), backend.setup_runtime({}))
+
+    def test_pinned_source_has_priority_without_duplicate_search_paths(self):
+        for module, digest, packages in [
+            (detr_source, detr_source.package_digest, ["models", "datasets", "util"]),
+            (yolo_source, yolo_source.source_digest, ["ultralytics"]),
+        ]:
+            with (
+                self.subTest(packages=packages),
+                tempfile.TemporaryDirectory() as tmp,
+                patch.dict(sys.modules),
+                patch.object(sys, "path", sys.path.copy()),
+            ):
+                source = Path(tmp, "pinned").resolve()
+                other = Path(tmp, "other").resolve()
+                for name in packages:
+                    sys.modules.pop(name, None)
+                    for root in (source, other):
+                        (root / name).mkdir(parents=True)
+                        (root / name / "__init__.py").touch()
+                for filename in ("main.py", "engine.py"):
+                    (source / filename).touch()
+                sys.path[:0] = [str(other), str(source)]
+                pin = digest(source)
+                loaded = module.load_source(source, pin)
+                self.assertEqual(Path(loaded.__file__).parent.parent, source)
+                self.assertIs(module.load_source(source, pin), loaded)
+                self.assertEqual(sys.path.count(str(source)), 1)
