@@ -110,14 +110,9 @@ class YOLO26Loader:
         self.loader, self.dataset = loader, dataset
         self.batch_sampler = loader.batch_sampler
         self.batch_size = loader.batch_size
-        self.start_iter = 0
 
     def __iter__(self):
-        iterator = iter(self.loader)
-        for _ in range(self.start_iter % len(self.loader)):
-            next(iterator)
-        self.start_iter = 0
-        yield from iterator
+        yield from self.loader
 
     def get_epoch_size(self):
         return len(self.loader)
@@ -125,7 +120,6 @@ class YOLO26Loader:
     def set_start_iter(self, iteration):
         if iteration % len(self.loader):
             raise ValueError("Official YOLO26 resume requires an epoch boundary")
-        self.start_iter = iteration
 
     def set_epoch(self, epoch):
         if hasattr(self.loader.sampler, "set_epoch"):

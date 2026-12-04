@@ -66,14 +66,9 @@ class DetrLoader:
         self.loader = loader
         self.dataset, self.batch_sampler = loader.dataset, loader.batch_sampler
         self.batch_size = loader.batch_size
-        self.start_iter = 0
 
     def __iter__(self):
-        iterator = iter(self.loader)
-        for _ in range(self.start_iter % len(self.loader)):
-            next(iterator)
-        self.start_iter = 0
-        for samples, targets in iterator:
+        for samples, targets in self.loader:
             yield {"samples": samples, "targets": targets}
 
     def get_epoch_size(self):
@@ -82,7 +77,6 @@ class DetrLoader:
     def set_start_iter(self, iteration):
         if iteration % len(self.loader):
             raise ValueError("Official DETR resume requires an epoch boundary")
-        self.start_iter = iteration
 
     def set_epoch(self, epoch):
         if hasattr(self.loader.sampler, "set_epoch"):

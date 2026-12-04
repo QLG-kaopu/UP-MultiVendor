@@ -4,14 +4,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import torch
 
 from tools import prepare_training_init
 from up.runtime import backend
+from up.tasks.det.plugins.detr.data.data_builder import DetrLoader
 from up.tasks.det.plugins.detr.utils import source_helper as detr_source
 from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
+from up.tasks.det.plugins.yolo26.data.data_builder import YOLO26Loader
 from up.tasks.det.plugins.yolo26.utils import inference_helper
 from up.tasks.det.plugins.yolo26.utils import source_helper as yolo_source
 
@@ -126,3 +129,21 @@ class AdapterConfigurationTest(unittest.TestCase):
                 predictor.recipe["conf"] = configured
                 predictor.map_back(output)
                 self.assertEqual(nms.call_args.kwargs["conf_thres"], expected)
+
+    def test_loaders_resume_only_between_epochs(self):
+        class Batches(list):
+            dataset = SimpleNamespace()
+            batch_sampler = None
+            batch_size = 1
+
+        batches = Batches([("im1", "gt1"), ("im2", "gt2")])
+        for loader, expected in [
+            (YOLO26Loader(batches, batches.dataset), list(batches)),
+            (DetrLoader(batches), [{"samples": x, "targets": y} for x, y in batches]),
+        ]:
+            with self.subTest(loader=type(loader).__name__):
+                for iteration in (0, 2, 4):
+                    loader.set_start_iter(iteration)
+                    self.assertEqual(list(loader), expected)
+                with self.assertRaises(ValueError):
+                    loader.set_start_iter(1)
