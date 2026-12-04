@@ -1,7 +1,7 @@
-"""Create one CPU random initialization for all vendor runs of a model.
+"""Save the configured model's initial CPU weights for reuse across vendors.
 
-No pretrained weights or GPU context is used. Copy the output and its SHA256
-receipt unchanged to the three machines; do not generate one file per vendor.
+Model components apply their own initialization, including pretrained weights
+when their constructor loads them. The receipt identifies the saved state.
 """
 
 import argparse
@@ -56,7 +56,7 @@ def main():
         "seed_function": "up.utils.env.gene_env.set_random_seed",
         "torch_initial_seed": torch.initial_seed(),
         "torch": str(torch.__version__),
-        "pretrained": False,
+        "initialization": "model_constructor",
         "model_config": cfg["net"],
         "bytes": args.output.stat().st_size,
         "sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),

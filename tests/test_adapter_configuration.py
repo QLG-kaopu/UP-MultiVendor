@@ -1,8 +1,14 @@
+import hashlib
+import json
+import sys
+import tempfile
 import unittest
-from unittest.mock import Mock
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 import torch
 
+from tools import prepare_training_init
 from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
 
 
@@ -26,3 +32,30 @@ class AdapterConfigurationTest(unittest.TestCase):
         self.assertEqual(runner.amp_skips, 1)
         self.assertEqual(runner.best_metric, 0.4)
         self.assertEqual(runner._resume_states, saved["rank_states"])
+
+    def test_initial_weight_receipt_describes_the_saved_constructor_state(self):
+        network = torch.nn.Linear(1, 1)
+        network.load_state_dict({"weight": torch.ones(1, 1), "bias": torch.zeros(1)})
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp, "init.pth")
+            with (
+                patch.object(
+                    sys,
+                    "argv",
+                    ["init", "--config", "cfg", "--output", str(checkpoint)],
+                ),
+                patch(
+                    "up.utils.general.yaml_loader.load_yaml", return_value={"net": []}
+                ),
+                patch("up.utils.env.gene_env.set_random_seed"),
+                patch("up.models.model_helper.ModelHelper", return_value=network),
+            ):
+                prepare_training_init.main()
+            receipt = json.loads(checkpoint.with_suffix(".pth.json").read_text())
+            self.assertEqual(receipt["initialization"], "model_constructor")
+            self.assertNotIn("pretrained", receipt)
+            self.assertEqual(
+                receipt["sha256"], hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+            )
+            saved = torch.load(checkpoint, weights_only=True)["model"]
+            torch.testing.assert_close(saved, network.state_dict())
