@@ -34,6 +34,7 @@ class YOLO26Dataset:
             network.transforms = self.official.torch_transforms
 
     def begin_evaluation(self, model, device, amp, output_dir):
+        self.original_dtype = None
         from ultralytics.models.yolo.classify import ClassificationValidator
         from ultralytics.models.yolo.detect import DetectionValidator
 
@@ -54,7 +55,7 @@ class YOLO26Dataset:
         self.loss_components = None
         self.model.half() if options.half else self.model.float()
 
-    def dump(self, output):
+    def update_metrics(self, output):
         validator = self.validator
         raw = output["official_predictions"]
         if getattr(self.model, "criterion", None) is None:
@@ -69,6 +70,10 @@ class YOLO26Dataset:
         )
         predictions = validator.postprocess(raw)
         validator.update_metrics(predictions, output)
+
+    def dump(self, output):
+        # Older runners dispatch streaming validators through dataset.dump().
+        self.update_metrics(output)
         return []
 
     def finish_evaluation(self):
@@ -80,7 +85,9 @@ class YOLO26Dataset:
             )
 
     def restore_evaluation_dtype(self):
-        self.model.to(dtype=self.original_dtype)
+        if self.original_dtype is not None:
+            self.model.to(dtype=self.original_dtype)
+            self.original_dtype = None
 
     def evaluate(self, res_file, results=None):
         validator = self.validator

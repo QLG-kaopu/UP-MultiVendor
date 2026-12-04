@@ -15,6 +15,7 @@ from up.data.metrics.base_evaluator import Metric
 from up.utils.env.dist_helper import env
 from up.utils.general.registry_factory import DATA_BUILDER_REGISTY
 
+from ..models.detr import OfficialDetr
 from ..utils.source_helper import load_source
 
 
@@ -32,9 +33,14 @@ class DetrDataset(torch.utils.data.Dataset):
     def begin_evaluation(self, model, device, amp, output_dir):
         from datasets.coco_eval import CocoEvaluator
 
+        (detector,) = (
+            module for module in model.modules() if isinstance(module, OfficialDetr)
+        )
+        self.criterion = detector.criterion
         self.evaluator = CocoEvaluator(self.official.coco, ["bbox"])
 
-    def dump(self, output):
+    def update_metrics(self, output):
+        self.criterion(output["detr_outputs"], output["targets"])
         self.evaluator.update(
             {
                 target["image_id"].item(): prediction
@@ -43,6 +49,10 @@ class DetrDataset(torch.utils.data.Dataset):
                 )
             }
         )
+
+    def dump(self, output):
+        # Older runners dispatch streaming validators through dataset.dump().
+        self.update_metrics(output)
         return []
 
     def finish_evaluation(self):

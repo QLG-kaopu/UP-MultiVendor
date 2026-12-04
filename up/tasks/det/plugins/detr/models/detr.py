@@ -89,8 +89,8 @@ class OfficialDetr(nn.Module):
                 "model.loss": total,
                 "metrics": {key: value.detach() for key, value in components.items()},
             }
-        if batch["targets"] and "labels" in batch["targets"][0]:
-            # Official evaluation also runs criterion, without backward/update.
-            self.criterion(predictions, batch["targets"])
         sizes = torch.stack([target["orig_size"] for target in batch["targets"]])
-        return {"official_predictions": self.postprocessors["bbox"](predictions, sizes)}
+        return {
+            "official_predictions": self.postprocessors["bbox"](predictions, sizes),
+            "detr_outputs": predictions,
+        }

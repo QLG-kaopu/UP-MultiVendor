@@ -40,6 +40,7 @@ dist/
 /tests/*
 !/tests/test_adapter_configuration.py
 !/tests/test_inference_config.py
+!/tests/test_prediction_boundaries.py
 !/tests/test_release_weights.py
 !/tests/test_release_devices.py
 !/tests/test_yolo26_release.py

@@ -1,7 +1,6 @@
 import copy
 import json
 import os
-import shutil
 import time
 from collections import defaultdict
 
@@ -609,9 +608,19 @@ class BaseRunner(object):
         self._hooks("after_train")
 
     @torch.no_grad()
+    def predict_batches(self, consume):
+        """Send each validation batch output on this rank to consume(output)."""
+        self.model.to(self.device)
+        ema_model = self.ema.model if self.ema is not None else None
+        with evaluation_mode(self.model, ema_model):
+            self._evaluating_batches = True
+            try:
+                for _ in range(self.data_loaders["test"].get_epoch_size()):
+                    consume(self.forward_eval(self.get_batch("test")))
+            finally:
+                self._evaluating_batches = False
+
     def _inference(self):
-        self.model.to(self.device).eval()
-        self._evaluating_batches = True
         test_loader = self.data_loaders["test"]
         all_results_list = []
         test_resume = (hasattr(test_loader.dataset, "test_resume")) and (
@@ -622,21 +631,16 @@ class BaseRunner(object):
                 "If you want to resume your test results files, \
                 you must always inference it with memory_friendly_infer=True"
             )
+        dump = test_loader.dataset.dump
         if self.memory_friendly_infer:
-            writer = self._prepare_writer(resume=test_resume)
-        try:
-            for _ in range(test_loader.get_epoch_size()):
-                batch = self.get_batch("test")
-                output = self.forward_eval(batch)
-                dump_results = test_loader.dataset.dump(output)
-                if self.memory_friendly_infer:
-                    self._results2disk(dump_results, writer)
-                else:
-                    all_results_list.append(dump_results)
-        finally:
-            self._evaluating_batches = False
-            if self.memory_friendly_infer:
-                writer.close()
+            with self._prepare_writer(resume=test_resume) as writer:
+                self.predict_batches(
+                    lambda output: self._results2disk(dump(output), writer)
+                )
+        elif getattr(test_loader.dataset, "metrics_in_place", False):
+            self.predict_batches(dump)
+        else:
+            self.predict_batches(lambda output: all_results_list.append(dump(output)))
         barrier()
         if getattr(test_loader.dataset, "metrics_in_place", False):
             return None
@@ -704,20 +708,17 @@ class BaseRunner(object):
         if env.is_master():
             if self.memory_friendly_infer:
                 res_file = self.merge_results()
-            else:
+            elif all_device_results_list is not None:
                 if not self.config["saver"].get("save_result", False):
                     return res_file, all_device_results_list
-                shutil.rmtree(self.results_dir, ignore_errors=True)
                 os.makedirs(self.results_dir, exist_ok=True)
                 res_file = os.path.join(self.results_dir, "results.txt")
                 logger.info(f"saving inference results into {res_file}")
-                writer = open(res_file, "w")
-                for device_list in all_device_results_list:
-                    for results in device_list:
-                        for item in results:
-                            print(json.dumps(item), file=writer)
-                            writer.flush()
-                writer.close()
+                with open(res_file, "w", encoding="utf-8") as writer:
+                    for device_list in all_device_results_list:
+                        for results in device_list:
+                            for item in results:
+                                print(json.dumps(item), file=writer)
                 with open(
                     os.path.join(self.results_dir, "inference_process.log"), "w"
                 ) as f:
@@ -745,7 +746,14 @@ class BaseRunner(object):
                     else self.execution.get("eval_half", False),
                     self.results_dir,
                 )
-            res_file, all_device_results_list = self.inference()
+            if getattr(dataset, "metrics_in_place", False) and hasattr(
+                dataset, "update_metrics"
+            ):
+                self.predict_batches(dataset.update_metrics)
+                barrier()
+                res_file, all_device_results_list = None, None
+            else:
+                res_file, all_device_results_list = self.inference()
             if hasattr(dataset, "finish_evaluation"):
                 dataset.finish_evaluation()
         finally:
@@ -753,22 +761,15 @@ class BaseRunner(object):
                 dataset.restore_evaluation_dtype()
         if env.is_master():
             logger.info("begin evaluate")
-            metrics = self.data_loaders["test"].dataset.evaluate(
-                res_file, all_device_results_list
-            )
+            metrics = dataset.evaluate(res_file, all_device_results_list)
             try:
                 logger.info(json.dumps(metrics, indent=2))
-            except BaseException:
+            except (TypeError, ValueError):
                 logger.warning("metrics type is incompatible for display")
         else:
             metrics = Metric({})
         barrier()
-        try:
-            self._hooks("after_eval", metrics)
-        except BaseException:
-            if self.execution:
-                raise
-            logger.warning("metrics type is incompatible for hook")
+        self._hooks("after_eval", metrics)
         self.set_cur_eval_iter()
         return metrics
 
