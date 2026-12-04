@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  echo 'Usage: main_experiment.sh {install|prepare} TASK | run TASK [accuracy|efficiency] | evaluate TASK CHECKPOINT' >&2
+  echo 'Usage: main_experiment.sh {install|prepare|prepare-sources|prepare-inference|config} TASK | run TASK [accuracy|efficiency] | evaluate TASK CHECKPOINT' >&2
   exit 2
 }
 [[ $# == 2 || ( $# == 3 && ( $1 == evaluate || $1 == run ) ) ]] || usage
@@ -16,17 +16,6 @@ if [[ $action == run ]]; then
   [[ $mode == accuracy || $mode == efficiency ]] || usage
 fi
 up=$(cd "$(dirname "$0")/.." && pwd -P)
-work=${UP_BENCH_ROOT:-"$up/../up-bench"}
-mkdir -p "$work"
-work=$(cd "$work" && pwd -P)
-verify_rev=b056c2a01f0a9a0be87eb46b01dac16a5f6c9e2c
-verify="$work/src/up-model-verify-${verify_rev:0:12}"
-export IMAGENET_ROOT="$work/data/imagenet" UP_IMAGENET_ROOT="$work/data/imagenet"
-export COCO_ROOT="$work/data/coco" COCO_YOLO_YAML="$work/data/coco/coco.yaml"
-export OBJECTS365_WEIGHTS="$work/weights/yolo26s-objv1-150.pt"
-export YOLO26_DETECT_SOURCE="$work/src/yolo26-det" YOLO26_CLASSIFY_SOURCE="$work/src/yolo26-cls"
-export DETR_SOURCE="$work/src/detr" TORCH_HOME="$work/torch"
-export DEFAULT_TASKS=cls:det YOLO_AUTOINSTALL=false MPLBACKEND=Agg
 cfg="$up/configs/benchmarks/reference_aligned"
 case "$task" in
   resnet50)   cfg="$cfg/resnet50_fair_native.yaml" ;;
@@ -36,6 +25,18 @@ case "$task" in
   detr)       cfg="$cfg/detr_r50.yaml" ;;
   *) usage ;;
 esac
+if [[ $action == config ]]; then printf '%s\n' "$cfg"; exit; fi
+work=${UP_BENCH_ROOT:-"$up/../up-bench"}
+mkdir -p "$work"
+work=$(cd "$work" && pwd -P)
+verify_rev=b056c2a01f0a9a0be87eb46b01dac16a5f6c9e2c
+verify="$work/src/up-model-verify-${verify_rev:0:12}"
+export IMAGENET_ROOT="$work/data/imagenet" UP_IMAGENET_ROOT="$work/data/imagenet"
+export COCO_ROOT="$work/data/coco" COCO_YOLO_YAML="$work/data/coco/coco.yaml"
+export OBJECTS365_WEIGHTS="$work/weights/yolo26s-objv1-150.pt"
+source "$up/scripts/model_sources.sh"
+export TORCH_HOME="$work/torch"
+export DEFAULT_TASKS=cls:det YOLO_AUTOINSTALL=false MPLBACKEND=Agg
 
 download() {
   local url=$1 path=$2
@@ -43,19 +44,6 @@ download() {
     curl --fail --location --retry 3 "$url" -o "$path.part"
     mv "$path.part" "$path"
   fi
-}
-
-checkout() {
-  local url=$1 rev=$2 dir=$3
-  if [[ ! -e "$dir" ]]; then
-    local stage
-    stage=$(mktemp -d "$work/src/.checkout-XXXXXXXX")
-    git clone --no-checkout "$url" "$stage"
-    git -C "$stage" checkout --detach "$rev"
-    mv "$stage" "$dir"
-  fi
-  [[ $(git -C "$dir" rev-parse HEAD) == "$(git -C "$dir" rev-parse "$rev^{commit}")" ]] ||
-    { echo "Unexpected source revision in $dir" >&2; exit 1; }
 }
 
 install_env() {
@@ -77,22 +65,38 @@ install_env() {
   esac
 }
 
-prepare() {
-  mkdir -p "$work"/{downloads,src,weights,data}
-  checkout https://github.com/jingfengou/up-model-verify.git "$verify_rev" "$verify"
-  local assets=https://github.com/ultralytics/assets/releases/download
+prepare_model_source() {
+  case "$task" in
+    detr) unpack_source facebookresearch/detr 29901c51d7fe8712168b8d0d64351170bc0f83e0 \
+      03ba4614fb7acda767a1b51c5dc667a45d91d7df79722f1c6aea4c1cd35446ba "$DETR_SOURCE" ;;
+    yolo26-det) unpack_source ultralytics/ultralytics 557e95b99c24c5b0d4eb5973d5d54a20a799566a \
+      b97742d2fbf59e188bc896dc46ed21178958635dba83497f0cef11b9df4c6f2e "$YOLO26_DETECT_SOURCE" ;;
+    yolo26-cls) unpack_source ultralytics/ultralytics f2d3aed634a5b0e4828024718d4a61ab2f83fb19 \
+      a2aa6fec20f365ce15d9807fa00efb8b3b7a501c8b14ffedb19098eadbd38287 "$YOLO26_CLASSIFY_SOURCE" ;;
+  esac
+}
+
+prepare_sources() {
+  unpack_source jingfengou/up-model-verify "$verify_rev" \
+    94af53ae07a9558aa40dc93407be9190218c48c677b5544d8a79953445de62f7 "$verify"
+  prepare_model_source
+}
+
+install_model_deps() {
   if [[ $task == yolo26-* ]]; then
-    local src rev
-    if [[ $task == yolo26-det ]]; then
-      src=$YOLO26_DETECT_SOURCE
-      rev=557e95b99c24c5b0d4eb5973d5d54a20a799566a
-    else
-      src=$YOLO26_CLASSIFY_SOURCE
-      rev=v8.4.0
-    fi
-    checkout https://github.com/ultralytics/ultralytics.git "$rev" "$src"
+    local src=$YOLO26_DETECT_SOURCE
+    if [[ $task == yolo26-cls ]]; then src=$YOLO26_CLASSIFY_SOURCE; fi
     python -m pip install -c "$VIRTUAL_ENV/vendor-torch.txt" -r "$up/requirements/runtime.txt" \
       -r "$up/requirements/yolo26.txt" -e "$src"
+  fi
+}
+
+prepare() {
+  mkdir -p "$work"/{downloads,src,weights,data}
+  prepare_sources
+  local assets=https://github.com/ultralytics/assets/releases/download
+  install_model_deps
+  if [[ $task == yolo26-* ]]; then
     download "$assets/v8.3.0/yolo11n.pt" "$work/weights/yolo11n.pt"
   fi
   if [[ $task == resnet50 || $task == yolo26-cls ]]; then
@@ -125,14 +129,14 @@ Path(os.environ["COCO_YOLO_YAML"]).write_text(yaml.safe_dump(cfg, sort_keys=Fals
 PY
     download "$assets/v8.4.0/yolo26s-objv1-150.pt" "$OBJECTS365_WEIGHTS"
     echo "9d879c1bf2f79703d0b6175220fb113c6d8b700d61d30fcf4e37a664911933f0  $OBJECTS365_WEIGHTS" | sha256sum -c -
-    download 'https://raw.githubusercontent.com/jingfengou/up-model-verify/269730f7a67c1ae97e188d352e565e4c639f325b/verification/score_coco.py' "$work/src/score_coco.py"
-    echo "481589f9a688856fffb8164a01a5fbd3044291c00c19bf4d68c78208b839f31f  $work/src/score_coco.py" | sha256sum -c -
   elif [[ $task == detr ]]; then
-    checkout https://github.com/facebookresearch/detr.git 29901c51d7fe8712168b8d0d64351170bc0f83e0 "$DETR_SOURCE"
     python -c 'from torchvision.models import ResNet50_Weights as W; W.IMAGENET1K_V1.get_state_dict(progress=True, check_hash=True)'
   fi
 }
 
+if [[ $action == prepare-sources ]]; then
+  exec 9>"$work/.prepare.lock"; flock 9; prepare_sources; exit
+fi
 : "${PLATFORM:?Set PLATFORM to the registered UP runtime platform name}"
 # The same name is also a single directory under runs/.
 case "$PLATFORM" in
@@ -140,6 +144,7 @@ case "$PLATFORM" in
 esac
 case "$action" in
   install) install_env; exit ;;
+  prepare-inference) exec 9>"$work/.prepare.lock"; flock 9; prepare_model_source; install_model_deps; exit ;;
   prepare) exec 9>"$work/.prepare.lock"; flock 9; prepare; exit ;;
   run) ;;
   evaluate) best=$(realpath "$3"); test -s "$best" ;;
@@ -186,6 +191,6 @@ bash "$up/scripts/evaluate.sh" 4 "$cfg" --opts runtime.platform "$PLATFORM" \
   saver.auto_resume false saver.resume_model "$best" \
   saver.save_dir "$run/eval/checkpoints" saver.results_dir "$run/eval/results" 2>&1 | tee eval.log
 if [[ $task == yolo26-det && $PLATFORM == nvidia ]]; then
-  python "$work/src/score_coco.py" --annotations "$COCO_ROOT/annotations/instances_val2017.json" \
+  python "$verify/verification/score_coco.py" --annotations "$COCO_ROOT/annotations/instances_val2017.json" \
     --predictions "$run/eval/results/predictions.json" | tee offline-ap.log
 fi

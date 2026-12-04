@@ -122,6 +122,25 @@ bash scripts/main_experiment.sh run "$TASK" efficiency  # 四卡前十轮计时
 
 两种模式共用页首 `TASK` 对应的训练 YAML。`efficiency` 叠加[四卡十轮计时配置](../../configs/benchmarks/efficiency.yaml)，沿用完整训练的学习率和增强计划。新平台计时需支持设备内核 profiler 事件。
 
+### 复用源码包
+
+在能访问 GitHub 的 Linux 机器上，从本仓的完整 `main` 克隆运行。选择需要的任务，`prepare-sources` 只下载该任务的固定版本源码及验证工具。
+
+```bash
+UP_BENCH_ROOT="$PWD/up-bench" bash scripts/main_experiment.sh prepare-sources yolo26-cls
+git bundle create up-main.bundle refs/heads/main
+tar czf up-sources.tar.gz -C up-bench downloads/sources
+```
+
+将两个文件复制到训练机的 `up-work` 目录，执行下列命令，再按首页安装和运行。脚本在解包前校验每份源码的 SHA-256。数据、权重和 Python 依赖仍按各任务准备。
+
+```bash
+git clone -b main up-main.bundle UP-MultiVendor
+mkdir -p up-bench && tar xzf up-sources.tar.gz -C up-bench
+```
+
+已有固定提交的干净 Git 工作树也可直接使用。在 `prepare`、训练和推理前导出相同的 `DETR_SOURCE`、`YOLO26_DETECT_SOURCE` 或 `YOLO26_CLASSIFY_SOURCE`。
+
 ## 4. 查看结果
 
 在终端打印的 `Run directory` 下查看结果。
