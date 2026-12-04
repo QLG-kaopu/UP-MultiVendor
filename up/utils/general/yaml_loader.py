@@ -10,9 +10,7 @@ from .log_helper import default_logger as logger
 from .user_analysis_helper import get_task_from_cfg
 
 
-class IncludeLoader(yaml.Loader):
-    _cache = {}
-
+class IncludeLoader(yaml.SafeLoader):
     def __init__(self, stream):
         self._root = os.path.split(stream.name)[0]
         super(IncludeLoader, self).__init__(stream)
@@ -48,17 +46,8 @@ class IncludeLoader(yaml.Loader):
     # include, overwrite api
     def extract_file(self, filename):
         path = os.path.join(self._root, filename)
-
-        if path in IncludeLoader._cache:
-            return IncludeLoader._cache[path]
-
-        # with open(path, 'r') as f:
-        #     v = yaml.load(f, IncludeLoader)
-
-        v = load_yaml(path)
-
-        IncludeLoader._cache[path] = v
-        return v
+        with open(path, encoding="utf-8") as stream:
+            return yaml.load(stream, self.__class__)
 
     # overwrite
     def _process_overwrite(self, data, k):
@@ -181,19 +170,19 @@ def check_cfg(cfg):
 IncludeLoader.add_constructor("!include", IncludeLoader.include)
 
 
-def load_yaml(path, cfg_type="up"):
+def load_yaml(path, cfg_type="up", *, for_inference=False):
+    """Resolve bindings for the selected recipe after composing its YAML includes."""
     with open(path, "r", encoding="utf-8") as f:
         yaml_data = yaml.load(f, IncludeLoader)
     if cfg_type == "pod":
         logger.warning("auto convert pod config -> UP config !!!")
         ConvertTool = POD2UP()
         yaml_data = ConvertTool.forward(yaml_data)
-    else:
-        pass
+    if isinstance(yaml_data, dict) and "inference" in yaml_data:
+        prediction = yaml_data.pop("inference")
+        if for_inference:
+            yaml_data = prediction
 
-    # cfg check
-    # return check_cfg(yaml_data)\
-    # TODO check_cfg
     def expand(value):
         if isinstance(value, str) and "${" in value:
             # Reference recipes use explicit path bindings, not environment-wide

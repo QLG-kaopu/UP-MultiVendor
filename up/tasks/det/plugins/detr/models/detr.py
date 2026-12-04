@@ -12,18 +12,50 @@ from ..utils.source_helper import load_source
 
 @MODULE_ZOO_REGISTRY.register("official_detr")
 class OfficialDetr(nn.Module):
-    """Keep official 91 COCO slots, FrozenBN, NestedTensor and auxiliary loss.
+    """DETR with the original COCO category IDs and auxiliary decoder losses."""
 
-    The runner seeds before construction. Labels retain original COCO IDs,
-    instead of the older UP adapter's contiguous 80-class mapping.
-    """
-
-    def __init__(self, source, package_sha256, model_args):
+    def __init__(self, source, package_sha256, model_args, checkpoint_classes=None):
         super().__init__()
         official = load_source(source, package_sha256)
-        self.detector, self.criterion, self.postprocessors = official.build_model(
-            Namespace(**model_args)
-        )
+        args = Namespace(**model_args)
+        if checkpoint_classes is None:
+            self.detector, self.criterion, self.postprocessors = official.build_model(
+                args
+            )
+        else:
+            from models.backbone import BackboneBase, FrozenBatchNorm2d, Joiner
+            from models.detr import DETR, PostProcess, SetCriterion
+            from models.position_encoding import build_position_encoding
+            from models.transformer import build_transformer
+            from torchvision import models
+
+            if args.masks:
+                raise ValueError(
+                    "Checkpoint-only DETR inference supports box detection"
+                )
+            body = getattr(models, args.backbone)(
+                weights=None,
+                norm_layer=FrozenBatchNorm2d,
+                replace_stride_with_dilation=[False, False, args.dilation],
+            )
+            channels = body.fc.in_features
+            backbone = Joiner(
+                BackboneBase(body, False, channels, False),
+                build_position_encoding(args),
+            )
+            backbone.num_channels = channels
+            self.detector = DETR(
+                backbone,
+                build_transformer(args),
+                checkpoint_classes,
+                args.num_queries,
+                args.aux_loss,
+            )
+            # UP checkpoints also contain the criterion's no-object class buffer.
+            self.criterion = SetCriterion(
+                checkpoint_classes, None, {}, args.eos_coef, []
+            )
+            self.postprocessors = {"bbox": PostProcess()}
         self.deploy = False
 
     def forward(self, batch):

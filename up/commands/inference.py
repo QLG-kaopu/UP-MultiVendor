@@ -1,9 +1,6 @@
 from __future__ import division
 
 import argparse
-
-# Standard Library
-import os
 import sys
 
 import torch.multiprocessing as mp
@@ -11,13 +8,13 @@ import torch.multiprocessing as mp
 from up.runtime import setup_runtime
 from up.utils.env.dist_helper import finalize, setup_distributed
 from up.utils.env.launch import launch
+from up.utils.general.cfg_helper import merge_opts_into_cfg
 from up.utils.general.global_flag import DIST_BACKEND
 from up.utils.general.log_helper import default_logger as logger
 from up.utils.general.registry_factory import INFERENCER_REGISTRY, SUBCOMMAND_REGISTRY
 from up.utils.general.user_analysis_helper import send_info
-from up.utils.general.yaml_loader import load_yaml  # IncludeLoader
+from up.utils.general.yaml_loader import load_yaml
 
-# Import from local
 from .subcommand import Subcommand
 
 __all__ = ["Inference"]
@@ -112,36 +109,33 @@ class Inference(Subcommand):
 
 
 def main(args):
-    cfg = load_yaml(args.config, args.cfg_type)
+    cfg = args.inference_config
     cfg["args"] = {
         "image_path": args.image_path,
         "ckpt": args.ckpt,
         "vis_dir": args.vis_dir,
-        "opts": args.opts,
     }
-    if not os.path.exists(args.vis_dir):
-        os.makedirs(args.vis_dir, exist_ok=True)
     send_info(cfg, func="inference")
-    cfg["runtime"] = cfg.setdefault("runtime", {})
-    infer_cfg = cfg["runtime"].get("inferencer", {})
-    infer_cfg["type"] = infer_cfg.get("type", "base")
-    infer_cfg["kwargs"] = infer_cfg.get("kwargs", {})
-    # default visualizer
-    vis_cfg = infer_cfg["kwargs"].setdefault("visualizer", {})
-    vis_cfg["type"] = vis_cfg.get("type", "plt")
-    vis_cfg["kwargs"] = vis_cfg.get("kwargs", {})
-    cfg["runtime"]["inferencer"] = infer_cfg
-    inferencer = INFERENCER_REGISTRY.get(infer_cfg["type"])(cfg, **infer_cfg["kwargs"])
-    inferencer.predict()
-    finalize()
+    infer_cfg = cfg.setdefault("runtime", {}).setdefault("inferencer", {})
+    infer_type = infer_cfg.setdefault("type", "base")
+    options = infer_cfg.setdefault("kwargs", {})
+    visualizer = options.setdefault("visualizer", {})
+    visualizer.setdefault("type", "plt")
+    visualizer.setdefault("kwargs", {})
+    try:
+        inferencer = INFERENCER_REGISTRY.get(infer_type)(cfg, **options)
+        inferencer.predict()
+    finally:
+        finalize()
 
 
 def _main(args):
     DIST_BACKEND.backend = args.backend
     # 独立推理和训练读取同一项 runtime.platform，设备选择不散落在模型中。
-    runtime = setup_runtime(
-        load_yaml(args.config, args.cfg_type), args.opts, purpose="inference"
+    args.inference_config = merge_opts_into_cfg(
+        args.opts, load_yaml(args.config, args.cfg_type, for_inference=True)
     )
+    runtime = setup_runtime(args.inference_config, purpose="inference")
     args.purpose = "inference"
     args.platform = runtime.platform
     if runtime.platform != "nvidia":

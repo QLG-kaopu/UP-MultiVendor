@@ -28,49 +28,31 @@ __all__ = ["BaseInference"]
 
 @INFERENCER_REGISTRY.register("base")
 class BaseInference(object):
-    def __init__(self, config, visualizer, work_dir="./"):
+    def __init__(self, config, visualizer=None, work_dir="./"):
         self.args = config.get("args", {})
         opts = self.args.get("opts", [])
         config = merge_opts_into_cfg(opts, config)
         self.config = config
         validate_model_coordinates(config)
-        # Python API 直接调用也先初始化运行时，模型和输入随后迁移到同一设备。
         self.runtime = setup_runtime(config, purpose="inference")
         ALIGNED_FLAG.aligned = config.get("runtime", {}).get("aligned", False)
         ALIGNED_FLAG.offset = 0 if ALIGNED_FLAG.aligned else 1
         self.runtime.configure_dnn(config.get("runtime", {}).get("dnn"))
-        self.class_names = visualizer.get("class_names", None)
+        self.vis_cfg = visualizer or {"type": "plt"}
+        self.vis_type = self.vis_cfg["type"]
+        self.class_names = self.vis_cfg.get("class_names")
+        self.visualizer = None
         self.work_dir = work_dir
-        self.vis_dir = self.args["vis_dir"]
-        os.makedirs(self.vis_dir, exist_ok=True)
+        self.vis_dir = self.args.get("vis_dir", "vis_dir")
         self.ckpt = self.args["ckpt"]
-        self.image_path = self.args["image_path"]
+        self.image_path = self.args.get("image_path")
         self.task_type = get_task_from_cfg(config)
         self.num_classes = config.get("num_classes")
 
-        assert self.image_path and os.path.exists(self.image_path), (
-            "Invalid images path."
-        )
-
-        # build DataFetch
         self.build_data()
-        logger.info("build data fetcher done")
-        # build model
         self.build_model()
-        logger.info("build model done")
-        # build saver
         self.build_saver()
-        logger.info("build saver done")
-        # build visualizer
-        self.vis_cfg = visualizer
-        self.vis_type = self.vis_cfg["type"]
-        # update vis_dir
-        self.vis_cfg["kwargs"]["vis_dir"] = self.vis_dir
-        self.visualizer = VISUALIZER_REGISTRY.build(self.vis_cfg)
-        logger.info("build visualizer done")
-        # resume
         self.resume()
-        logger.info("load weights done")
 
     def tensor2numpy(self, x):
         if x is None:
@@ -93,6 +75,10 @@ class BaseInference(object):
         self.detector.load_state_dict(state_dict.copy(), strict=True)
 
     def build_saver(self):
+        if "saver" not in self.config:
+            # The standard checkpoint reader also works without a training directory.
+            self.saver = SAVER_REGISTRY.get("base")
+            return
         cfg_saver = self.config["saver"]
         _cfg_saver = cfg_saver
         if "kwargs" not in cfg_saver:
@@ -116,27 +102,23 @@ class BaseInference(object):
         assert "test" in data_cfg, "Test dataset config must need !"
         dataset_cfg = data_cfg["test"]["dataset"]["kwargs"]
         self.color_mode = dataset_cfg["image_reader"]["kwargs"]["color_mode"]
-        # build image_reader
         self.image_reader = IMAGE_READER_REGISTRY.build(dataset_cfg["image_reader"])
 
         self.transformer = build_transformer(dataset_cfg["transformer"])
-        try:
-            pad_type = data_cfg["dataloader"]["kwargs"].get("pad_type", "batch_pad")
-            pad_value = data_cfg["dataloader"]["kwargs"].get("pad_value", 0)
-            alignment = data_cfg["dataloader"]["kwargs"].get("alignment", 1)
-        except BaseException:
-            pad_type = data_cfg["test"]["dataloader"]["kwargs"].get(
-                "pad_type", "batch_pad"
-            )
-            pad_value = data_cfg["test"]["dataloader"]["kwargs"].get("pad_value", 0)
-            alignment = data_cfg["test"]["dataloader"]["kwargs"].get("alignment", 1)
-        self.batch_pad = BATCHING_REGISTRY.get(pad_type)(alignment, pad_value)
+        loader = data_cfg.get("dataloader", {})
+        if "kwargs" not in loader:
+            loader = data_cfg["test"]["dataloader"]
+        options = loader["kwargs"]
+        self.batch_pad = BATCHING_REGISTRY.get(options.get("pad_type", "batch_pad"))(
+            options.get("alignment", 1), options.get("pad_value", 0)
+        )
 
     def iterate_image(self, image_dir):
         EXTS = ["jpg", "jpeg", "png", "svg", "bmp"]
 
         for root, subdirs, subfiles in os.walk(image_dir):
-            for filename in subfiles:
+            subdirs.sort()
+            for filename in sorted(subfiles):
                 ext = filename.rsplit(".", 1)[-1].lower()
                 filepath = os.path.join(root, filename)
                 if ext in EXTS:
@@ -156,14 +138,7 @@ class BaseInference(object):
 
         output_list = []
         for b_ix in range(batch_size):
-            origin_image = origin_images[b_ix]
-            if origin_image.ndim == 3:
-                origin_image_h, origin_image_w, _ = origin_image.shape
-            else:
-                origin_image_h, origin_image_w = origin_image.shape
-
             img_info = image_info[b_ix]
-            unpad_image_h, unpad_image_w = img_info[:2]
             scale_h, scale_w = _pair(img_info[2])
             keep_ix = np.where(bboxes[:, 0] == b_ix)[0]
 
@@ -176,7 +151,7 @@ class BaseInference(object):
             img_bboxes = img_bboxes[:, 1:]
 
             img_output = {
-                "image": origin_image,
+                "image": origin_images[b_ix],
                 "image_info": img_info,
                 "dt_bboxes": img_bboxes,
             }
@@ -241,25 +216,37 @@ class BaseInference(object):
 
         return data
 
+    @torch.no_grad()
+    def predict_image(self, filename):
+        """Return one image's task output without rendering or computing metrics."""
+        output = self.detector(self.fetch([os.fspath(filename)]))
+        return self.map_back(output) if self.task_type == "det" else output
+
     def predict(self):
+        """Render predictions for the file or directory selected by the CLI."""
+        if not self.image_path or not os.path.exists(self.image_path):
+            raise ValueError(f"Invalid image path: {self.image_path}")
+        os.makedirs(self.vis_dir, exist_ok=True)
+        if self.task_type == "det" and self.visualizer is None:
+            options = {**self.vis_cfg.get("kwargs", {}), "vis_dir": self.vis_dir}
+            self.visualizer = VISUALIZER_REGISTRY.build(
+                {**self.vis_cfg, "kwargs": options}
+            )
         if os.path.isdir(self.image_path):
             list_imgs = self.iterate_image(self.image_path)
         else:
             list_imgs = [self.image_path]
         for img_idx, filename in enumerate(list_imgs):
             logger.info("predicting {}:{}".format(img_idx, filename))
-            batch = self.fetch([filename])
-            with torch.no_grad():
-                output = self.detector(batch)
+            output = self.predict_image(filename)
             if self.task_type == "det":
-                output = self.map_back(output)
                 self.vis(output)
             elif self.task_type == "cls":
                 self.vis_cls(output)
             elif self.task_type == "seg":
                 self.vis_seg(output)
             else:
-                raise Exception("Unsupported type of task")
+                raise ValueError(f"Unsupported inference task: {self.task_type}")
 
     def vis(self, outputs):
         for img_idx, output in enumerate(outputs):
@@ -273,7 +260,6 @@ class BaseInference(object):
                 filename = filename.rsplit(".", 1)[0]
             logger.info("visualizing {}".format(filename))
 
-            img_h, img_w = img.shape[:2]
             classes = boxes[:, -1].astype(np.int32)
             boxes = boxes[:, :-1]
             self.visualizer.vis(img, boxes, classes, filename)
@@ -289,7 +275,6 @@ class BaseInference(object):
             filename = os.path.basename(image_info[b_ix][-1])
             draw = ImageDraw.Draw(img)
             draw.text((100, 100), pred, (255, 255, 255))
-            draw = ImageDraw.Draw(img)
             logger.info("visualizing {}".format(filename))
             output_name = os.path.basename(filename)
             output_name = os.path.join(self.vis_dir, "{}".format(output_name))

@@ -1,7 +1,7 @@
 # Megvii YOLOX-S recipe with UP BaseRunner and registered UP components.
 # Run from a fresh output directory containing a `coco` symlink.
 num_classes: &num_classes 81
-runtime:
+runtime: &runtime
   platform: nvidia
   runner: {type: base}
   expected_world_size: 4
@@ -63,9 +63,9 @@ dataset:
         meta_file: &val_annotations coco/annotations/instances_val2017.json
         include_unannotated: true
         image_reader:
-          type: fs_opencv
-          kwargs: {image_dir: coco/val2017, color_mode: BGR}
-        transformer:
+          type: &reader_type fs_opencv
+          kwargs: &reader_args {image_dir: coco/val2017, color_mode: BGR}
+        transformer: &validation_transforms
         - type: keep_ar_resize_max
           kwargs: {max_size: 640, padding_type: left_top, padding_val: 114}
         - *to_tensor
@@ -77,7 +77,7 @@ dataset:
       kwargs:
         sampler: {type: dist, kwargs: {}}
         batch_size: 16
-  dataloader:
+  dataloader: &dataloader
     type: base
     kwargs:
       num_workers: 4
@@ -137,7 +137,7 @@ ema:
   ema_type: exp
   kwargs: {decay: 0.9998}
 
-net:
+net: &net
 - name: backbone
   type: yolox_s
   kwargs:
@@ -191,6 +191,17 @@ net:
           nms: {type: naive, nms_iou_thresh: 0.65}
     all_reduce_norm: false
 
+inference:
+  runtime: *runtime
+  num_classes: *num_classes
+  net: *net
+  dataset:
+    dataloader: *dataloader
+    test:
+      dataset:
+        kwargs:
+          image_reader: {type: *reader_type, kwargs: {<<: *reader_args, image_dir: ''}}
+          transformer: *validation_transforms
 export:
   input_size: [3, 640, 640]
   opset: 17

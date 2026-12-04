@@ -28,6 +28,7 @@ class YOLO26ForUP(nn.Module):
         names,
         pretrained=None,
         pretrained_sha256=None,
+        from_checkpoint=False,
     ):
         super().__init__()
         load_source(source, package_sha256)
@@ -39,7 +40,11 @@ class YOLO26ForUP(nn.Module):
         )
 
         self.task, self.options = task, get_cfg(overrides=recipe)
-        if task == "detect":
+        if task == "detect" and from_checkpoint:
+            self.network = DetectionModel(
+                recipe["model"], nc=classes, ch=3, verbose=False
+            )
+        elif task == "detect":
             if pretrained is None or sha256(pretrained) != pretrained_sha256:
                 raise ValueError(
                     "Detection requires verified official Objects365 initialization"

@@ -2,7 +2,7 @@ num_classes: &classes 1000
 official: &official
   source: ${YOLO26_CLASSIFY_SOURCE}
   package_sha256: b7444b23b5d81991896543deb6f30751a91d18f65bf83048b28cf37229a0d60e
-runtime:
+runtime: &runtime
   platform: nvidia
   task_names: cls
   runner:
@@ -133,9 +133,10 @@ dataset:
   test:
     batch_size: 128
 net:
-- name: official
+- &module
+  name: official
   type: official_yolo26
-  kwargs:
+  kwargs: &model
     <<: *official
     task: classify
     recipe: *recipe
@@ -1141,6 +1142,15 @@ net:
     - '997'
     - '998'
     - '999'
+inference:
+  runtime: *runtime
+  num_classes: *classes
+  official: *official
+  dataset:
+    recipe: &prediction_recipe {<<: *recipe, data: null}
+  net:
+  - <<: *module
+    kwargs: {<<: *model, recipe: *prediction_recipe}
 trainer:
   max_epoch: *epochs
   test_freq: 1

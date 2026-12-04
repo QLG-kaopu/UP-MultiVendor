@@ -2,7 +2,7 @@
 # UP_IMAGENET_ROOT contains train/, val/ and meta/{train,val}.txt in UP format.
 # Set UP_FAIR_OUTPUT_ROOT to a fresh AFS run directory.
 num_classes: &num_classes 1000
-runtime:
+runtime: &runtime
   task_names: cls
   platform: nvidia
   expected_world_size: 4
@@ -48,9 +48,9 @@ dataset:
       kwargs:
         meta_file: ${UP_IMAGENET_ROOT}/meta/val.txt
         image_reader:
-          type: fs_pillow
-          kwargs: {image_dir: "${UP_IMAGENET_ROOT}/val", color_mode: RGB}
-        transformer:
+          type: &reader_type fs_pillow
+          kwargs: &reader_args {image_dir: "${UP_IMAGENET_ROOT}/val", color_mode: RGB}
+        transformer: &validation_transforms
         - type: torch_resize
           kwargs: {size: 256, interpolation: bicubic}
         - type: torch_center_crop
@@ -61,7 +61,7 @@ dataset:
           type: imagenet
           kwargs: {topk: [1, 5]}
     batch_sampler: *batch_sampler
-    dataloader:
+    dataloader: &validation_loader
       type: cls_base
       kwargs: {num_workers: 4, pin_memory: false}
 
@@ -90,7 +90,7 @@ hooks:
 - type: auto_save_metric
   kwargs: {metric_json: "${UP_FAIR_OUTPUT_ROOT}/results/metrics.json"}
 - type: recipe_audit
-net:
+net: &net
 - name: backbone
   type: resnet50
   kwargs:
@@ -112,3 +112,15 @@ net:
 export:
   input_size: [3, 224, 224]
   opset: 17
+
+inference:
+  runtime: *runtime
+  num_classes: *num_classes
+  net: *net
+  dataset:
+    test:
+      dataset:
+        kwargs:
+          image_reader: {type: *reader_type, kwargs: {<<: *reader_args, image_dir: ''}}
+          transformer: *validation_transforms
+      dataloader: *validation_loader
