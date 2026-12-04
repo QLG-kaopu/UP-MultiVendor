@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 import torch
 
 from tools import prepare_training_init
+from up.models import model_helper
 from up.runtime import backend
 from up.tasks.det.plugins.detr.data.data_builder import DetrLoader
 from up.tasks.det.plugins.detr.utils import source_helper as detr_source
@@ -17,6 +18,8 @@ from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
 from up.tasks.det.plugins.yolo26.data.data_builder import YOLO26Loader
 from up.tasks.det.plugins.yolo26.utils import inference_helper
 from up.tasks.det.plugins.yolo26.utils import source_helper as yolo_source
+from up.utils.env import gene_env
+from up.utils.general import yaml_loader
 
 
 class AdapterConfigurationTest(unittest.TestCase):
@@ -51,11 +54,9 @@ class AdapterConfigurationTest(unittest.TestCase):
                     "argv",
                     ["init", "--config", "cfg", "--output", str(checkpoint)],
                 ),
-                patch(
-                    "up.utils.general.yaml_loader.load_yaml", return_value={"net": []}
-                ),
-                patch("up.utils.env.gene_env.set_random_seed"),
-                patch("up.models.model_helper.ModelHelper", return_value=network),
+                patch.object(yaml_loader, "load_yaml", return_value={"net": []}),
+                patch.object(gene_env, "set_random_seed"),
+                patch.object(model_helper, "ModelHelper", return_value=network),
             ):
                 prepare_training_init.main()
             receipt = json.loads(checkpoint.with_suffix(".pth.json").read_text())
