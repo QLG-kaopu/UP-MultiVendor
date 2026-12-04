@@ -4,6 +4,8 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ![厂商平台、数据集、模型配置和任务类型均可扩展。图中勾选沐曦 C500、COCO 2017、YOLOX-S 和目标检测，箭头将所选项汇入一份 YAML 配置，由此构建 BaseRunner，用于训练或验证集推理。](docs/platform/images/up-framework.png)
 
+[框架架构与接口](docs/FRAMEWORK.md)
+
 ## 适配结果
 
 | 模型 | 验证指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | C500 训练效率（FP32 矩阵 30 TFLOP/s，A800 = 100%） |
@@ -22,30 +24,24 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ```bash
 mkdir -p up-work && cd up-work
-git clone https://github.com/jingfengou/UP-MultiVendor.git
+git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
 ```
 
-**沐曦 C500 · 实验镜像**（宿主机已装 MACA 3.8.1 配套驱动）
+**沐曦 C500** · 先登录沐曦开发者平台获取实验镜像。[C500 安装与运行指南](docs/platform/METAX_C500.md) 包含容器启动、已有数据和权重挂载、训练及单图推理命令。
 
-```bash
-docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm-size=16g \
-  -v "$PWD:/work" -w /work/UP-MultiVendor -e PLATFORM=metax_cuda \
-  -e CUDA_HOME=/opt/maca/tools/cu-bridge -e CUDA_VISIBLE_DEVICES=0,1,2,3 \
-  cr.metax-tech.com/public-library/maca-pytorch:3.8.1.2-torch2.10-py312-ubuntu24.04-amd64 bash
-```
-
-```bash
-# 在容器内执行
-apt-get update && apt-get install -y git curl unzip util-linux build-essential libgl1 libglib2.0-0t64 ca-certificates
-/opt/conda/bin/python3 -m venv --system-site-packages .venv-metax_cuda
-```
-
-**NVIDIA A800 / A100 · 本机环境**（Ubuntu 24.04，已装 CUDA Toolkit 12.6）
+**NVIDIA A800 / A100 · 本机环境**（Ubuntu 24.04，`nvidia-smi` 可识别显卡）
 
 ```bash
 cd UP-MultiVendor
-export PLATFORM=nvidia CUDA_HOME=/usr/local/cuda CUDA_VISIBLE_DEVICES=0,1,2,3
-sudo apt-get update && sudo apt-get install -y python3.12-venv python3.12-dev build-essential curl unzip util-linux libgl1 libglib2.0-0t64
+export PLATFORM=nvidia CUDA_HOME="${CUDA_HOME:-/usr/local/cuda-12.6}" CUDA_VISIBLE_DEVICES=0,1,2,3
+admin=(); if (( EUID != 0 )); then admin=(sudo); fi
+"${admin[@]}" apt-get update
+"${admin[@]}" apt-get install -y python3.12-venv python3.12-dev build-essential curl unzip util-linux libgl1 libglib2.0-0t64
+if [[ ! -x "$CUDA_HOME/bin/nvcc" ]]; then
+  curl -fsSLo /tmp/cuda-keyring.deb https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+  "${admin[@]}" dpkg -i /tmp/cuda-keyring.deb
+  "${admin[@]}" apt-get update && "${admin[@]}" apt-get install -y cuda-toolkit-12-6
+fi
 python3.12 -m venv .venv-nvidia
 ```
 
@@ -61,7 +57,7 @@ TASK=yolox-s  # 可选 yolox-s / resnet50 / yolo26-det / yolo26-cls / detr
 bash scripts/main_experiment.sh install "$TASK"
 ```
 
-安装脚本读取 [requirements](requirements/runtime.txt)，通过 [setup.py](setup.py) 安装 UP 并编译平台算子。
+安装脚本通过 [setup.py](setup.py) 编译平台算子。训练机访问 GitHub 较慢时，可[从联网机器传入源码](docs/platform/MAIN_EXPERIMENTS.md#复用源码包)。
 
 ### 训练（NVIDIA / 沐曦 C500）
 
@@ -69,6 +65,21 @@ bash scripts/main_experiment.sh install "$TASK"
 # 分类任务先用已获 ImageNet-1K 访问权限的账号执行 hf auth login
 bash scripts/main_experiment.sh prepare "$TASK"       # 下载数据并准备任务依赖
 bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
+```
+
+### 图片推理（NVIDIA / 沐曦 C500）
+
+`CHECKPOINT` 指向训练命令打印的运行目录下的 `outputs/checkpoints/ckpt_best.pth`。`IMAGE` 可以是单张图片或图片目录，结果写入 `predictions/`。
+
+```bash
+TASK=yolox-s  # yolox-s / resnet50 / yolo26-det / yolo26-cls / detr
+CHECKPOINT=/path/to/ckpt_best.pth
+IMAGE=/path/to/image.jpg
+
+bash scripts/main_experiment.sh prepare-inference "$TASK"
+CONFIG=$(bash scripts/main_experiment.sh config "$TASK")
+bash scripts/inference.sh "$CONFIG" "$CHECKPOINT" "$IMAGE" \
+  --vis_dir predictions --opts runtime.platform "$PLATFORM"
 ```
 
 ### 新平台适配
