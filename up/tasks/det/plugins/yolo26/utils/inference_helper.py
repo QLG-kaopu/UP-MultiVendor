@@ -53,9 +53,10 @@ class YOLO26Inference(BaseInference):
         from ultralytics.utils import nms, ops
 
         network = official_model(self.detector).network
+        confidence = self.recipe.get("conf")
         predictions = nms.non_max_suppression(
             output["official_predictions"],
-            conf_thres=0.25,
+            conf_thres=0.25 if confidence is None else confidence,
             iou_thres=self.recipe["iou"],
             max_det=self.recipe["max_det"],
             end2end=network.end2end,

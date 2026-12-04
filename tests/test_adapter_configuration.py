@@ -12,6 +12,7 @@ from tools import prepare_training_init
 from up.runtime import backend
 from up.tasks.det.plugins.detr.utils import source_helper as detr_source
 from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
+from up.tasks.det.plugins.yolo26.utils import inference_helper
 from up.tasks.det.plugins.yolo26.utils import source_helper as yolo_source
 
 
@@ -108,3 +109,20 @@ class AdapterConfigurationTest(unittest.TestCase):
                 self.assertEqual(Path(loaded.__file__).parent.parent, source)
                 self.assertIs(module.load_source(source, pin), loaded)
                 self.assertEqual(sys.path.count(str(source)), 1)
+
+    def test_detection_confidence_follows_recipe_including_zero(self):
+        predictor = object.__new__(inference_helper.YOLO26Inference)
+        predictor.detector = Mock()
+        predictor.recipe = {"iou": 0.7, "max_det": 300}
+        utils = Mock()
+        nms = utils.nms.non_max_suppression
+        nms.return_value = []
+        output = {"official_predictions": [], "origin_image": [], "filenames": []}
+        with (
+            patch.dict(sys.modules, {"ultralytics.utils": utils}),
+            patch.object(inference_helper, "official_model"),
+        ):
+            for configured, expected in [(None, 0.25), (0, 0), (0.8, 0.8)]:
+                predictor.recipe["conf"] = configured
+                predictor.map_back(output)
+                self.assertEqual(nms.call_args.kwargs["conf_thres"], expected)
