@@ -27,7 +27,7 @@ mkdir -p up-work && cd up-work
 git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
 ```
 
-**沐曦 C500** · 先登录沐曦开发者平台获取实验镜像。[C500 安装与运行指南](docs/platform/METAX_C500.md) 包含容器启动、已有数据和权重挂载、训练及单图推理命令。
+**沐曦 C500** · 从沐曦开发者平台获取实验镜像。[C500 安装与运行指南](docs/platform/METAX_C500.md)
 
 **NVIDIA A800 / A100 · 本机环境**（Ubuntu 24.04，`nvidia-smi` 可识别显卡）
 
@@ -43,43 +43,81 @@ if [[ ! -x "$CUDA_HOME/bin/nvcc" ]]; then
   "${admin[@]}" apt-get update && "${admin[@]}" apt-get install -y cuda-toolkit-12-6
 fi
 python3.12 -m venv .venv-nvidia
+source .venv-nvidia/bin/activate
+python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu126
 ```
 
 **寒武纪 MLU590 · 镜像与环境**
 
 **昇腾 910B · 镜像与环境**
 
-**安装 UP**（NVIDIA 与沐曦共用）
+**安装 UP** · 在已激活的厂商 PyTorch 环境中执行。
 
 ```bash
-source ".venv-$PLATFORM/bin/activate"
-TASK=yolox-s  # 可选 yolox-s / resnet50 / yolo26-det / yolo26-cls / detr
-bash scripts/main_experiment.sh install "$TASK"
+python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
+python -m pip install --no-build-isolation --no-deps -e .
+# NVIDIA 和沐曦编译仓库内的专用算子
+if [[ $PLATFORM == nvidia || $PLATFORM == metax_cuda ]]; then
+  UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS=2 python setup.py build_ext --inplace
+fi
 ```
 
-安装脚本通过 [setup.py](setup.py) 编译平台算子。训练机访问 GitHub 较慢时，可[从联网机器传入源码](docs/platform/MAIN_EXPERIMENTS.md#复用源码包)。
+### 选择平台、任务和数据集
 
-### 训练（NVIDIA / 沐曦 C500）
+在仓库根目录执行。`PLATFORM` 填当前环境的平台注册名，`NG` 按训练配置填写。下面两份配置都使用四张卡。
 
 ```bash
-# 分类任务先用已获 ImageNet-1K 访问权限的账号执行 hf auth login
-bash scripts/main_experiment.sh prepare "$TASK"       # 下载数据并准备任务依赖
-bash scripts/main_experiment.sh run "$TASK" accuracy  # 四卡训练并验证
+PLATFORM=${PLATFORM:-nvidia}  # nvidia / metax_cuda / cambricon_mlu / ascend_npu / 已注册的平台
+NG=4
+UP_ROOT="$PWD"; BENCH="$UP_ROOT/../up-bench"
+mkdir -p "$BENCH/runs"
+RUN=$(mktemp -d "$BENCH/runs/run.XXXXXX")
 ```
 
-### 图片推理（NVIDIA / 沐曦 C500）
+选一组任务配置，也可以使用自己的 YAML。[更多模型与数据准备](docs/platform/MAIN_EXPERIMENTS.md#3-按所选模型准备输入)
 
-`CHECKPOINT` 指向训练命令打印的运行目录下的 `outputs/checkpoints/ckpt_best.pth`。`IMAGE` 可以是单张图片或图片目录，结果写入 `predictions/`。
+**目标检测 · YOLOX-S · [COCO 2017](https://cocodataset.org/#download)**
 
 ```bash
-TASK=yolox-s  # yolox-s / resnet50 / yolo26-det / yolo26-cls / detr
-CHECKPOINT=/path/to/ckpt_best.pth
-IMAGE=/path/to/image.jpg
+CONFIG="$UP_ROOT/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml"
+DATA_ROOT="$BENCH/data/coco"
+ln -s "$DATA_ROOT" "$RUN/coco"
+IMAGES="$DATA_ROOT/val2017"; ANNOTATIONS="$DATA_ROOT/annotations/instances_val2017.json"
+EVALUATOR=coco
+```
 
-bash scripts/main_experiment.sh prepare-inference "$TASK"
-CONFIG=$(bash scripts/main_experiment.sh config "$TASK")
-bash scripts/inference.sh "$CONFIG" "$CHECKPOINT" "$IMAGE" \
-  --vis_dir predictions --opts runtime.platform "$PLATFORM"
+**图像分类 · ResNet50 · [ImageNet-1K](https://huggingface.co/datasets/ILSVRC/imagenet-1k)**
+
+```bash
+CONFIG="$UP_ROOT/configs/benchmarks/reference_aligned/resnet50_fair_native.yaml"
+export UP_IMAGENET_ROOT="$BENCH/data/imagenet" UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
+IMAGES="$UP_IMAGENET_ROOT/val"; ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
+EVALUATOR=imagenet
+```
+
+### 训练
+
+```bash
+cd "$RUN"
+python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch --opts runtime.platform "$PLATFORM" \
+  saver.save_dir "$RUN/outputs/checkpoints" saver.results_dir "$RUN/outputs/results"
+```
+
+### 单图推理
+
+```bash
+CHECKPOINT="$RUN/outputs/checkpoints/ckpt_best.pth"
+IMAGE=$(find -L "$IMAGES" -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -print -quit)  # 可换成自己的图片
+python -m up inference --config "$CONFIG" --ng 1 --launch pytorch --ckpt "$CHECKPOINT" --img_path "$IMAGE" \
+  --output predictions/single.jsonl --vis_dir predictions --opts runtime.platform "$PLATFORM"
+```
+
+### 批量推理与评分
+
+```bash
+python -m up inference --config "$CONFIG" --ckpt "$CHECKPOINT" --img_path "$IMAGES" \
+  --batch-size 8 --output predictions/val.jsonl --opts runtime.platform "$PLATFORM"
+python -m up eval "$EVALUATOR" --predictions predictions/val.jsonl --annotations "$ANNOTATIONS"
 ```
 
 ### 新平台适配
