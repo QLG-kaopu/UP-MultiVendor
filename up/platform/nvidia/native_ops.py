@@ -1,8 +1,4 @@
-"""NVIDIA 参考绑定；我们维护此文件，其他厂商负责人按同名方法查原实现。
-
-参数和梯度契约见 up/platform/native.py；此处继续调用原 UP Python 包装与
-C++/CUDA，其他厂商不要加载本文件指向的 NVIDIA 二进制。
-"""
+"""通过 UP 的 Python 包装调用 NVIDIA C++/CUDA 算子。"""
 
 from torch.autograd import Function
 

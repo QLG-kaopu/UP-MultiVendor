@@ -1,9 +1,4 @@
-"""我们维护的共享 Torch 实现；各厂商文件显式绑定后在输入设备上执行。
-
-负责人先验证本卡 Torch 的前向/反向、边界及性能，不用复制本文件。
-需要专用 SDK 优化时，在自己 native_ops.py 的同名方法替换绑定，仍遵守
-up/platform/native.py 的契约；不要把公共数学实现改成某一家 SDK 调用。
-"""
+"""在输入张量所在设备上执行的共享 PyTorch 算子。"""
 
 import torch
 from torch.nn import functional as F
@@ -84,7 +79,7 @@ def sigmoid_focal(preds, targets, weight_pos, gamma, alpha, num_classes, reducti
     preds[N,C] logits；targets[N] 中0为背景、1..C为前景、-1忽略；
     weight_pos 为单元素 normalizer；gamma/alpha 为 Focal 参数，num_classes=C。
     none 返回 float32 [N,C]，sum/mean 沿用原接口的求和结果 [1]。
-    只要求 preds 梯度；负责人验证 loss/梯度和忽略类别，不必另写 backward。
+    autograd 对 preds 求梯度，忽略标签对损失的贡献为零。
     NVIDIA 参考: up/extensions/python/focal_loss.py::SigmoidFocalLossFunction。
     """
     if preds.shape[-1] != num_classes or reduction not in ("none", "sum", "mean"):

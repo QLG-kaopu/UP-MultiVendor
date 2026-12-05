@@ -1,11 +1,11 @@
 # 寒武纪 MLU 适配
 
-该目录供寒武纪负责人接入和验收。目标环境使用配套的 PyTorch、`torch_mlu`、Neuware/CNNL 和 CNCL，设备名为 `mlu`。当前状态为待真机验收。
+寒武纪 MLU 使用配套的 PyTorch、`torch_mlu`、Neuware/CNNL 和 CNCL，设备名为 `mlu`。当前状态为待真机验收。
 
-| 修改位置 | 负责的接口 |
+| 文件 | 接口 |
 | --- | --- |
 | [runtime.py](runtime.py) | 继承 `RuntimeBackend`，按需覆盖绑卡、显存/RNG、AMP、CNNL 策略和 SyncBN。默认使用 `torch.mlu`，通信后端为 CNCL。 |
-| [native_ops.py](native_ops.py) | 按 `NativeOps` 契约绑定专用算子。`overlap`、`naive_nms`、`sigmoid_focal` 已绑定共享 Torch 实现。其余 13 项的签名、反向要求及 NVIDIA 参考见代码注释。 |
+| [native_ops.py](native_ops.py) | `overlap`、`naive_nms`、`sigmoid_focal` 绑定共享 Torch 实现。全部算子的签名、输入输出和梯度要求见[公共接口](../native.py)。 |
 | [nms.py](nms.py) | YOLOX 等检测模型的连续坐标 NMS。核对阈值边界、同分框、空输入和返回的本卡 int64 索引。 |
 
 ```yaml
