@@ -69,11 +69,7 @@ install_env() {
     python -m pip install -c "$lock" -r "$up/requirements/imagenet-data.txt"
   fi
   cd "$up"
-  UP_BUILD_PLATFORM=none python -m pip install --no-build-isolation --no-deps -e .
-  # These adapters build in-tree kernels; other adapters supply their own ops.
-  case "$PLATFORM" in
-    nvidia|metax_cuda) UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS="${MAX_JOBS:-2}" python setup.py build_ext --inplace ;;
-  esac
+  UP_BUILD_PLATFORM=auto MAX_JOBS="${MAX_JOBS:-2}" python -m pip install --no-build-isolation --no-deps -e .
 }
 
 prepare_model_source() {

@@ -22,8 +22,10 @@ register_native_ops("example", NativeOps)
 # 在仓库根目录执行
 export PLATFORM=example PLUGINPATH="$PWD/plugins/example"
 python -m pip install -r requirements/runtime.txt
-python -m pip install --no-build-isolation --no-deps -e .
+UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 ```
+
+安装时，`setup.py` 根据 `PLATFORM` 编译仓库提供的扩展。由厂商 SDK 或插件提供的算子，按该厂商的安装说明准备。
 
 ### 运行时适配接口
 

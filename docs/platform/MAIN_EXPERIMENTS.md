@@ -98,11 +98,7 @@ VENV="$UP_ROOT/.venv-$PLATFORM"
 
 ```bash
 python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
-python -m pip install --no-build-isolation --no-deps -e .
-# NVIDIA 和 C500 编译仓库自带的算子
-if [[ $PLATFORM == nvidia || $PLATFORM == metax_cuda ]]; then
-  UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS=2 python setup.py build_ext --inplace
-fi
+UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 
 CONFIG="$UP_ROOT/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml"  # 换成页首表中所选 YAML
 RUN=$(mktemp -d "$BENCH/runs/$(basename "$CONFIG" .yaml).XXXXXX")

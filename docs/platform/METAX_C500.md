@@ -50,8 +50,7 @@ apt-get update && apt-get install -y git curl unzip build-essential \
 /opt/conda/bin/python3 -m venv --system-site-packages .venv-metax_cuda
 source .venv-metax_cuda/bin/activate
 python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
-python -m pip install --no-build-isolation --no-deps -e .
-UP_BUILD_PLATFORM=metax_cuda MAX_JOBS=2 python setup.py build_ext --inplace
+UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 python -c 'import torch; from up.platform.metax_cuda import _C; print(torch.__version__, torch.cuda.device_count(), torch.cuda.get_device_name(0))'
 ```
 

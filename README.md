@@ -51,23 +51,19 @@ python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://down
 
 **昇腾 910B · 镜像与环境**
 
-**安装 UP** · 在已激活的厂商 PyTorch 环境中执行。
+**安装 UP** · 在仓库根目录激活厂商 PyTorch 环境，设置当前平台。
 
 ```bash
+export PLATFORM=${PLATFORM:-nvidia}  # nvidia / metax_cuda / cambricon_mlu / ascend_npu / 其他已注册平台
 python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
-python -m pip install --no-build-isolation --no-deps -e .
-# NVIDIA 和沐曦编译仓库内的专用算子
-if [[ $PLATFORM == nvidia || $PLATFORM == metax_cuda ]]; then
-  UP_BUILD_PLATFORM="$PLATFORM" MAX_JOBS=2 python setup.py build_ext --inplace
-fi
+UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 ```
 
-### 选择平台、任务和数据集
+### 选择任务和数据集
 
-在仓库根目录执行。`PLATFORM` 填当前环境的平台注册名，`NG` 按训练配置填写。下面两份配置都使用四张卡。
+下面两份训练配置都使用四张卡。
 
 ```bash
-PLATFORM=${PLATFORM:-nvidia}  # nvidia / metax_cuda / cambricon_mlu / ascend_npu / 已注册的平台
 NG=4
 UP_ROOT="$PWD"; BENCH="$UP_ROOT/../up-bench"
 mkdir -p "$BENCH/runs"

@@ -9,11 +9,18 @@ from setuptools import find_packages, setup
 
 
 def extensions():
-    platform = os.environ.get("UP_BUILD_PLATFORM", "none")
+    build = os.environ.get("UP_BUILD_PLATFORM", "none")
+    platform = os.environ.get("PLATFORM") if build == "auto" else build
+    if not platform:
+        raise ValueError(
+            "Set PLATFORM to the runtime platform name before installing UP"
+        )
     if platform == "none":
         return [], {}
     if platform not in ("nvidia", "metax_cuda"):
-        raise ValueError("UP_BUILD_PLATFORM accepts none, nvidia or metax_cuda")
+        if build == "auto":
+            return [], {}  # The vendor SDK or plugin supplies this platform's ops.
+        raise ValueError("UP_BUILD_PLATFORM accepts auto, none, nvidia or metax_cuda")
     # Import build tools only for an explicit native build; no GPU probe.
     from torch import _utils_internal
     from torch.utils.cpp_extension import CUDA_HOME, BuildExtension, CUDAExtension
@@ -35,7 +42,7 @@ def extensions():
         # cuBridge uses this CUDA compatibility macro, not an NVIDIA device.
         # Specifying it also avoids probing active GPUs during a CPU-only build.
         os.environ.setdefault("TORCH_CUDA_ARCH_LIST", "8.0")
-    source = Path(__file__).parent / "up" / "extensions" / "csrc"
+    source = Path("up/extensions/csrc")
     files = sorted(
         str(p) for pattern in ("*.cpp", "*.cu") for p in source.rglob(pattern)
     )
@@ -45,7 +52,7 @@ def extensions():
     module = CUDAExtension(
         module_name,
         files,
-        include_dirs=[str(source)],
+        include_dirs=[str(source.resolve())],
         define_macros=[("WITH_CUDA", None)],
         extra_compile_args={
             "cxx": [],
