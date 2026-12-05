@@ -137,6 +137,7 @@ class RecipeAudit(Hook):
                 "matmul_tf32": torch.backends.cuda.matmul.allow_tf32,
                 "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
                 "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+                **runner.runtime.dnn_state(),
             },
             "optimizer": type(runner.optimizer).__name__,
             "parameter_groups": groups,

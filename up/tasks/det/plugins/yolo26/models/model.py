@@ -5,6 +5,7 @@ import random
 import torch
 from torch import nn
 
+from up.runtime import get_runtime
 from up.utils.general.registry_factory import MODULE_ZOO_REGISTRY
 
 from ..utils.source_helper import load_source, sha256
@@ -84,6 +85,24 @@ class YOLO26ForUP(nn.Module):
 
     def check_amp(self):
         """Run the pinned official AMP guard without changing global callbacks."""
+        device = next(self.network.parameters()).device
+        if device.type not in ("cuda", "cpu"):
+            imgsz = int(self.options.imgsz)
+            sample = torch.full(
+                (1, 3, imgsz, imgsz), 0.5, device=device, dtype=torch.float32
+            )
+            was_training = self.network.training
+            try:
+                self.network.eval()
+                with torch.no_grad():
+                    ref = self.network(sample)
+                    with get_runtime().amp.autocast(enabled=True):
+                        amp_out = self.network(sample)
+                while isinstance(ref, (list, tuple)):
+                    ref, amp_out = ref[0], amp_out[0]
+                return bool(torch.isfinite(ref).all() and torch.isfinite(amp_out).all())
+            finally:
+                self.network.train(was_training)
         from ultralytics.utils import callbacks
         from ultralytics.utils.checks import check_amp
 

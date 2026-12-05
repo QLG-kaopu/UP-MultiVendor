@@ -185,16 +185,7 @@ class RuntimeBackend:
         allocated = self.module.memory_allocated(device)
         return needed_memory < total - allocated - reserve_bytes
 
-    def configure_dnn(self, options=None, legacy_nocudnn=None):
-        """设置显式请求的计算库策略，返回 None；无效或不支持选项报错。
-
-        options: enabled/benchmark/deterministic/allow_tf32 到 bool 的字典；
-        legacy_nocudnn: 原 CLI 参数。NVIDIA 参考为 torch.backends.cudnn。
-        C500 负责人核对兼容开关是否实际控制所装 MACA 的计算库。
-        910B/MLU590 负责人若要支持这些选项，需映射到真实 CANN/CNNL 能力；
-        当前无显式选项时用厂商默认值，有选项则报不支持，不静默忽略。
-        开关的数值效果和性能需真机测试，名称相同不能当作语义相同。
-        """
+    def _parse_dnn_options(self, options=None, legacy_nocudnn=None):
         options = dict(options or {})
         valid = {"enabled", "benchmark", "deterministic", "allow_tf32"}
         if set(options) - valid or any(
@@ -208,6 +199,19 @@ class RuntimeBackend:
         elif legacy_nocudnn is not None and self.device_type == "cuda":
             # Preserve the original Runner default without overriding explicit YAML.
             options.setdefault("enabled", True)
+        return options
+
+    def configure_dnn(self, options=None, legacy_nocudnn=None):
+        """设置显式请求的计算库策略，返回 None；无效或不支持选项报错。
+
+        options: enabled/benchmark/deterministic/allow_tf32 到 bool 的字典；
+        legacy_nocudnn: 原 CLI 参数。NVIDIA 参考为 torch.backends.cudnn。
+        C500 负责人核对兼容开关是否实际控制所装 MACA 的计算库。
+        910B/MLU590 负责人若要支持这些选项，需映射到真实 CANN/CNNL 能力；
+        当前无显式选项时用厂商默认值，有选项则报不支持，不静默忽略。
+        开关的数值效果和性能需真机测试，名称相同不能当作语义相同。
+        """
+        options = self._parse_dnn_options(options, legacy_nocudnn)
         if not options:
             return
         if self.device_type != "cuda":
@@ -229,6 +233,10 @@ class RuntimeBackend:
             # Convolution and GEMM have separate TF32 switches in CUDA-compatible
             # Torch. A recipe that disables TF32 must apply to both paths.
             torch.backends.cuda.matmul.allow_tf32 = options["allow_tf32"]
+
+    def dnn_state(self):
+        """Return backend-specific DNN state fields for recipe auditing."""
+        return {}
 
 
 def register_backend(
