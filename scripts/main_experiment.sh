@@ -160,6 +160,18 @@ if [[ $task == yolo26-* ]]; then ln -s "$work/weights/yolo11n.pt" .; fi
 if [[ $task == yolo26-cls ]]; then export CUBLAS_WORKSPACE_CONFIG=:4096:8; fi
 git -c safe.directory="$up" -C "$up" rev-parse HEAD > up-commit.txt
 python -m pip freeze > environment.txt
+if [[ $action == evaluate ]]; then
+  metric=coco; images="$COCO_ROOT/val2017"; annotations="$COCO_ROOT/annotations/instances_val2017.json"
+  opts=(runtime.platform "$PLATFORM")
+  case "$task" in
+    resnet50|yolo26-cls) metric=imagenet; images="$IMAGENET_ROOT/val"; annotations="$IMAGENET_ROOT/meta/val.txt" ;;
+    yolo26-det) opts+=(dataset.recipe.conf 0.001) ;;
+  esac
+  python -m up inference --ng 4 --config "$cfg" --ckpt "$best" --img_path "$images" \
+    --batch-size 8 --output predictions.jsonl --opts "${opts[@]}"
+  python -m up eval "$metric" --predictions predictions.jsonl --annotations "$annotations" | tee eval.log
+  exit
+fi
 if [[ $action == run && $mode == efficiency ]]; then
   if [[ ! -f "$verify/run.py" ]]; then echo "Run prepare $task to fetch the timing tools" >&2; exit 1; fi
   python - "$up/configs/benchmarks/efficiency.yaml" "$cfg" "$PLATFORM" <<'PY'
@@ -187,7 +199,8 @@ if [[ $action == run ]]; then
   test -s "$best"
 fi
 export UP_FAIR_OUTPUT_ROOT="$run/eval"
-bash "$up/scripts/evaluate.sh" 4 "$cfg" --opts runtime.platform "$PLATFORM" \
+# Reproduce the training recipe's original checkpoint selection and validation metrics.
+python -m up train --evaluate --ng 4 --launch pytorch --config "$cfg" --opts runtime.platform "$PLATFORM" \
   saver.auto_resume false saver.resume_model "$best" \
   saver.save_dir "$run/eval/checkpoints" saver.results_dir "$run/eval/results" 2>&1 | tee eval.log
 if [[ $task == yolo26-det && $PLATFORM == nvidia ]]; then
