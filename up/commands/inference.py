@@ -1,5 +1,3 @@
-from __future__ import division
-
 import argparse
 import sys
 
@@ -24,7 +22,7 @@ __all__ = ["Inference"]
 class Inference(Subcommand):
     def add_subparser(self, name, parser):
         sub_parser = parser.add_parser(
-            name, description="subcommand for inferencing", help="inference an image"
+            name, help="predict from an image or a directory of images"
         )
         sub_parser.add_argument(
             "--fork-method",
@@ -88,9 +86,15 @@ class Inference(Subcommand):
             "-v",
             "--vis_dir",
             dest="vis_dir",
-            default="vis_dir",
             help="directory saving visualization results",
         )
+        sub_parser.add_argument(
+            "--batch-size",
+            type=int,
+            default=1,
+            help="images per forward pass per device",
+        )
+        sub_parser.add_argument("--output", help="write one JSONL prediction per image")
         sub_parser.add_argument(
             "--cfg_type",
             dest="cfg_type",
@@ -114,6 +118,8 @@ def main(args):
         "image_path": args.image_path,
         "ckpt": args.ckpt,
         "vis_dir": args.vis_dir,
+        "batch_size": args.batch_size,
+        "output": args.output,
     }
     send_info(cfg, func="inference")
     infer_cfg = cfg.setdefault("runtime", {}).setdefault("inferencer", {})

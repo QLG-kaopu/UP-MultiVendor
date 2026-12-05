@@ -14,6 +14,43 @@ from up.tasks.det.plugins.detr.models.detr import OfficialDetr
 
 
 class PredictionBoundaries(unittest.TestCase):
+    def test_directory_uses_real_batches_and_preserves_relative_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ["a/one.jpg", "b/one.jpg", "b/two.jpg"]
+            for name in names:
+                path = root / name
+                path.parent.mkdir(exist_ok=True)
+                path.touch()
+            inference = object.__new__(BaseInference)
+            inference.image_path = str(root)
+            inference.output_path = root / "results.jsonl"
+            inference.vis_dir = None
+            inference.batch_size = 2
+            inference.task_type = "cls"
+            inference.fetch = Mock(side_effect=lambda paths: paths)
+            inference.detector = Mock(
+                side_effect=lambda paths: {
+                    "scores": torch.tensor([[0.8, 0.1, 0.05, 0.03, 0.02]] * len(paths))
+                }
+            )
+            inference.predict()
+            self.assertEqual(
+                [len(call.args[0]) for call in inference.detector.call_args_list],
+                [2, 1],
+            )
+            saved = inference.output_path.read_text()
+            self.assertEqual(
+                [json.loads(line)["file_name"] for line in saved.splitlines()], names
+            )
+            inference.detector.side_effect = [
+                {"scores": torch.ones((2, 5))},
+                RuntimeError("failed"),
+            ]
+            with self.assertRaisesRegex(RuntimeError, "failed"):
+                inference.predict()
+            self.assertEqual(inference.output_path.read_text(), saved)
+
     def test_predict_image_needs_no_evaluator_or_renderer(self):
         predictor = object.__new__(BaseInference)
         predictor.fetch = Mock(return_value=torch.ones(1, 2))
