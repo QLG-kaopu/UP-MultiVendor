@@ -1,6 +1,6 @@
 # 沐曦 C500 安装与运行
 
-从[主实验配置表](MAIN_EXPERIMENTS.md)选择模型对应的 YAML。以下用 YOLOX-S 和 COCO 2017 演示四卡训练、图片推理和评分。
+在 C500 上安装一次 UP，即可通过任务 YAML 选择模型和数据集。下面以目标检测和图像分类为例，使用同一组命令训练、推理和评分。
 
 ## 1. 下载镜像和代码
 
@@ -25,25 +25,18 @@ git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
 
 ## 2. 启动容器
 
-在 `up-work` 目录启动容器。已有 COCO 数据时，把 `COCO_HOST` 设为包含 `train2017/`、`val2017/` 和 `annotations/` 的目录绝对路径。已有 UP 权重时，把 `CKPT_HOST` 设为 `ckpt_best.pth` 的绝对路径。
+在 `up-work` 目录执行。`DATA_DIR` 下可存放多个数据集，`WEIGHTS_DIR` 用于存放已有的 UP 权重。已有目录可直接填绝对路径。
 
 ```bash
-mkdir -p up-bench/data/coco
-# 可选：按已有文件取消以下对应行的注释
-# COCO_HOST=/data/coco
-# CKPT_HOST=/models/yolox-s/ckpt_best.pth
-mounts=()
-if [[ -n ${COCO_HOST:-} ]]; then
-  mounts+=(--mount "type=bind,src=$COCO_HOST,dst=/work/up-bench/data/coco,readonly")
-fi
-if [[ -n ${CKPT_HOST:-} ]]; then
-  mounts+=(--mount "type=bind,src=$CKPT_HOST,dst=/models/yolox-s.pth,readonly")
-fi
-
-CARDS=0,1,2,3  # 替换成分配给本任务的四张卡
+DATA_DIR="$PWD/data"
+WEIGHTS_DIR="$PWD/weights"
+CARDS=0,1,2,3  # 按实际分配的卡号填写
+mkdir -p "$DATA_DIR" "$WEIGHTS_DIR"
 sudo docker run -it --name up-c500 \
   --device=/dev/dri --device=/dev/mxcd --group-add video --shm-size=16g \
-  --mount "type=bind,src=$PWD,dst=/work" "${mounts[@]}" \
+  --mount "type=bind,src=$PWD,dst=/work" \
+  --mount "type=bind,src=$DATA_DIR,dst=/datasets" \
+  --mount "type=bind,src=$WEIGHTS_DIR,dst=/weights,readonly" \
   -w /work/UP-MultiVendor -e PLATFORM=metax_cuda \
   -e CUDA_HOME=/opt/maca/tools/cu-bridge -e CUDA_VISIBLE_DEVICES="$CARDS" \
   "$IMAGE" bash
@@ -64,49 +57,68 @@ python -c 'import torch; from up.platform.metax_cuda import _C; print(torch.__ve
 
 退出容器后，用 `sudo docker start -ai up-c500` 重新进入，再运行 `cd /work/UP-MultiVendor && source .venv-metax_cuda/bin/activate` 激活环境。
 
-## 4. 准备 COCO 2017
+## 4. 选择任务，准备数据
 
-下载 2017 年的训练图片、验证图片和实例标注，解压到 `/work/up-bench/data/coco/`。[COCO 官方下载页](https://cocodataset.org/#download)
-
-## 5. 四卡训练
-
-YOLOX-S 的 YAML 从当前目录下的 `coco/` 读取数据，并把权重写入 `outputs/checkpoints/`。在新实验目录中运行，训练轮数、每卡 batch 和混合精度均取自 YAML。
+在容器内创建本次实验目录。
 
 ```bash
-CONFIG=/work/UP-MultiVendor/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml
-mkdir -p /work/up-bench/runs
-RUN=$(mktemp -d /work/up-bench/runs/yolox-s.XXXXXX)
+UP_ROOT=/work/UP-MultiVendor
+mkdir -p /work/runs
+RUN=$(mktemp -d /work/runs/run.XXXXXX)
 cd "$RUN"
-ln -s /work/up-bench/data/coco coco
-python -m up train --config "$CONFIG" --ng 4 --launch pytorch \
-  --opts runtime.platform "$PLATFORM"
 ```
 
-## 6. 单图推理
+选择一份任务 YAML，按其 `dataset` 配置放置数据和标注。以下两组设置任选一组。
 
-用已挂载的 UP checkpoint 可直接运行本节。使用刚训练的权重时，将 `CHECKPOINT` 设为 `"$RUN/outputs/checkpoints/ckpt_best.pth"`。图片可换成自己的文件。
+**目标检测示例**　下载 COCO 数据集，放到 `/datasets/coco`。YOLOX-S 的配置通过当前目录下的 `coco/` 读取数据。[COCO 下载页](https://cocodataset.org/#download)
 
 ```bash
-CHECKPOINT=/models/yolox-s.pth
-CONFIG=/work/UP-MultiVendor/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml
-INPUT=/work/up-bench/data/coco/val2017/000000397133.jpg
+CONFIG="$UP_ROOT/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml"
+ln -s /datasets/coco "$RUN/coco"
+IMAGES=/datasets/coco/val2017
+ANNOTATIONS=/datasets/coco/annotations/instances_val2017.json
+EVALUATOR=coco
+```
+
+**图像分类示例**　将 ImageNet-1K 放到 `/datasets/imagenet`。ResNet50 的配置读取 `train/`、`val/` 和 `meta/` 下的训练、验证列表。[数据准备步骤](MAIN_EXPERIMENTS.md#imagenet-1k)
+
+```bash
+CONFIG="$UP_ROOT/configs/benchmarks/reference_aligned/resnet50_fair_native.yaml"
+export UP_IMAGENET_ROOT=/datasets/imagenet UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
+IMAGES="$UP_IMAGENET_ROOT/val"
+ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
+EVALUATOR=imagenet
+```
+
+使用自己的数据集时，在任务 YAML 中配置读取方式、训练与验证路径、类别数及类别映射。将 `CONFIG` 指向这份 YAML，`IMAGES` 指向验证图片目录，`ANNOTATIONS` 指向与评测器匹配的标注。`python -m up eval --help` 可以查看已注册的评测器。DETR、YOLO26 等模型的源码和初始权重按各自配方准备。[模型准备步骤](MAIN_EXPERIMENTS.md#3-按所选模型准备输入) · [自定义评测器](../FRAMEWORK.md#离线评分)
+
+## 5. 训练
+
+`NG` 为训练卡数，以上两份实验配置均使用四卡。每卡 batch、轮数和学习率取自所选 YAML。
+
+```bash
+NG=4
+python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch \
+  --opts runtime.platform "$PLATFORM" saver.save_dir "$RUN/outputs/checkpoints"
+```
+
+## 6. 推理
+
+用训练得到的权重预测整个验证集。已有 UP 权重时，可跳过训练，将 `CHECKPOINT` 指向 `/weights/` 下与模型匹配的文件。
+
+```bash
+CHECKPOINT="$RUN/outputs/checkpoints/ckpt_best.pth"
 python -m up inference --config "$CONFIG" --ng 1 --launch pytorch \
-  --ckpt "$CHECKPOINT" --img_path "$INPUT" \
-  --output /work/predictions/single.jsonl --vis_dir /work/predictions --opts runtime.platform "$PLATFORM"
+  --ckpt "$CHECKPOINT" --img_path "$IMAGES" --batch-size 8 \
+  --output "$RUN/val.jsonl" --opts runtime.platform "$PLATFORM"
 ```
 
-## 7. 批量推理
+预测单张图片时，将 `--img_path` 换成图片路径，`--output` 换成 `"$RUN/single.jsonl"`。要保存可视化结果，在 `--opts` 前加上 `--vis_dir "$RUN/vis"`。
+
+## 7. 评分
+
+将整个验证集的预测和标注传给所选评测器。上面的检测示例计算 COCO AP，分类示例计算 Top-1 和 Top-5。
 
 ```bash
-COCO_ROOT=/work/up-bench/data/coco
-python -m up inference --config "$CONFIG" --ckpt "$CHECKPOINT" \
-  --img_path "$COCO_ROOT/val2017" --batch-size 8 --output /work/predictions/val.jsonl \
-  --opts runtime.platform "$PLATFORM"
-```
-
-## 8. 计算 COCO AP
-
-```bash
-python -m up eval coco --predictions /work/predictions/val.jsonl \
-  --annotations "$COCO_ROOT/annotations/instances_val2017.json"
+python -m up eval "$EVALUATOR" --predictions "$RUN/val.jsonl" --annotations "$ANNOTATIONS"
 ```
