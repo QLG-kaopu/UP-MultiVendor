@@ -1,29 +1,34 @@
 # 框架架构与接口
 
-UP-MultiVendor 用同一套组件在不同显卡上训练分类和检测模型。训练配方描述数据、网络、优化器和验证方法。运行时负责把张量和进程放到选定的设备上。应用可以加载训练 checkpoint，也可以直接加载导出的 TorchScript 模型包。发布包支持常驻进程，调用方逐张发送图片并读取预测。
+## UP 如何组织任务
 
-```mermaid
-flowchart TD
-    cfg["任务 YAML"] --> runner["BaseRunner"]
-    cfg --> runtime["RuntimeBackend"]
-    runtime --> device["厂商 Torch、通信库和专用算子"]
-    runner --> data["DataLoader 读取并变换样本"]
-    data --> model["ModelHelper 组合模型组件"]
-    model -.-> runtime
-    model --> train["训练损失、反向和参数更新"]
-    train --> ckpt["Checkpoint"]
-    model --> val["验证批次输出"]
-    val --> metric["任务评测器"]
-    metric --> best["验证指标与最佳权重选择"]
-    ckpt --> native["原生推理接口"]
-    cfg -->|inference| native
-    native --> predictions["逐图预测 JSONL"]
-    predictions --> offline["eval 离线评分"]
-    labels["验证集标注"] --> offline
-    ckpt --> package["模型打包工具"]
-    package --> service["Predictor 图像推理"]
-    service --> records["逐图 JSON 响应"]
-```
+UP 用 YAML 描述任务。`dataset` 选择数据集、变换和采样方式，`net` 按顺序列出模型组件，`trainer` 配置优化器和学习率。组件按注册名构建。UP 将视觉模型拆成特征提取和任务分支，两者通过字典交换数据。例如骨干和特征融合网络输出 `features` 和 `strides`，检测头读取这些字段并写入自己的输出。[UP 配置与注册器](https://github.com/ModelTC/United-Perception/blob/52aaeb9ed27a490820696d7754d19f98cd6ecd11/docs/source/Chinese/tutorials/guide/configs.rst) · [UP 模型组件](https://github.com/ModelTC/United-Perception/blob/52aaeb9ed27a490820696d7754d19f98cd6ecd11/docs/source/Chinese/tutorials/guide/model_flow.rst)
+
+训练时，`BaseRunner` 构建数据加载器、模型和优化器，按批次更新权重。训练内验证使用验证集和当前权重计算指标。单独使用 checkpoint 时，`up inference` 读取图片并可逐图写出预测，`up eval` 读取预测和标注计算指标。[训练入口](../up/commands/train.py) · [推理入口](../up/commands/inference.py) · [评分入口](../up/commands/eval.py)
+
+![UP 任务框架、多平台适配与外围验证](platform/images/up-framework-overview.webp)
+
+## 国产芯片适配改在哪里
+
+训练和推理命令在构建模型前读取 `runtime.platform`。例如，NVIDIA 和沐曦上的张量设备类型都叫 `cuda`，但 `nvidia` 与 `metax_cuda` 各自选择对应的算子实现。同一份任务配方因此可以复用数据、模型和评测组件。[平台选择](../up/runtime/backend.py) · [算子注册](../up/platform/native.py)
+
+| 改动位置 | UP 从这里调用什么 | 平台提供什么 |
+| --- | --- | --- |
+| 进程与设备 | 启动时用 `set_device(local_rank)` 绑卡，多卡进程组读取 `dist_backend`。训练循环通过 `runtime.amp` 使用混合精度。 | 厂商 PyTorch 的设备、AMP 接口和通信后端。新平台用 `register_backend(...)` 注册。 |
+| 模型中的专用算子 | 例如 YOLOX 在 GPU 上分配训练目标时调用 `overlap` 计算框重叠，使用 `+1` 闭区间坐标。检测后处理通过 `nms(boxes, scores, threshold)` 筛框，使用连续坐标。 | 平台通过 `register_native_ops(...)` 绑定原生算子。连续坐标 NMS 有单独的分派入口。普通卷积、张量运算和自动求导由当前环境的 PyTorch 执行。 |
+
+例如沐曦 C500 的 `overlap` 调用用 cuBridge 编译的 UP 扩展，昇腾和寒武纪的同名接口绑定共享 PyTorch 实现。扩展新平台时，设备 API 的差异写在运行时，特定算子的实现写在平台目录。[C500 算子](../up/platform/metax_cuda/native_ops.py) · [NMS 分派](../up/platform/ops.py) · [新平台接入指南](platform/ADDING_VENDOR.md)
+
+## 外围测试如何调用框架
+
+| 位置 | 输入与输出 |
+| --- | --- |
+| 本仓库 `tests/` | 用小模型和样例数据检查平台选择、权重加载、推理和评测接口。比如 `test_prediction_boundaries.py` 检查单图预测可以独立调用，以及验证结束后模型能恢复先前状态。[接口测试](../tests/test_prediction_boundaries.py) · [平台注册测试](../tests/test_adapter_configuration.py) |
+| 独立仓库 `up-model-verify` | 主实验脚本的 `prepare` 会下载固定版本的验证工具。四卡前十轮计时由其中的 `run.py` 启动，生成 `efficiency.json`。在 NVIDIA 上完成 YOLO26 检测精度实验后，脚本用其中的 `verification/score_coco.py` 对训练验证输出再算一次 AP。常规 checkpoint 推理和离线评分直接运行主仓的 `up inference` 和 `up eval`。[实验入口](../scripts/main_experiment.sh) · [验证工具固定版本](https://github.com/jingfengou/up-model-verify/tree/b056c2a01f0a9a0be87eb46b01dac16a5f6c9e2c) |
+
+## 分层接口
+
+![UP-MultiVendor 分层架构与接口：配置与注册、数据、模型、训练与验证、单图推理、独立评分及厂商平台适配](platform/images/up-framework-api.webp)
 
 ## 训练框架
 
