@@ -11,6 +11,7 @@ import torch
 
 from tools import prepare_training_init
 from up.models import model_helper
+from up.platform.ascend_npu.runtime import Backend as AscendBackend
 from up.runtime import backend
 from up.tasks.det.plugins.detr.data.data_builder import DetrLoader
 from up.tasks.det.plugins.detr.utils import source_helper as detr_source
@@ -148,3 +149,43 @@ class AdapterConfigurationTest(unittest.TestCase):
                     self.assertEqual(list(loader), expected)
                 with self.assertRaises(ValueError):
                     loader.set_start_iter(1)
+
+    def test_ascend_configure_dnn_maps_hf32_and_deterministic(self):
+        fake_npu = SimpleNamespace(
+            conv=SimpleNamespace(allow_hf32=True),
+            matmul=SimpleNamespace(allow_hf32=False),
+            config=SimpleNamespace(allow_internal_format=True),
+        )
+        runtime = object.__new__(AscendBackend)
+        runtime.platform, runtime.device_type, runtime.dist_backend = (
+            "ascend_npu",
+            "npu",
+            "hccl",
+        )
+        runtime.module = fake_npu
+        runtime._dnn_options = {}
+        runtime.allow_internal_format = True
+
+        runtime.configure_dnn({"allow_tf32": False, "benchmark": False})
+        self.assertFalse(fake_npu.conv.allow_hf32)
+        self.assertFalse(fake_npu.matmul.allow_hf32)
+        self.assertTrue(runtime.allow_internal_format)
+
+        with patch.object(torch, "use_deterministic_algorithms") as mock_det:
+            runtime.configure_dnn({"deterministic": True})
+            mock_det.assert_called_once_with(True, warn_only=True)
+        self.assertFalse(fake_npu.config.allow_internal_format)
+        self.assertFalse(runtime.allow_internal_format)
+        self.assertEqual(
+            runtime.dnn_state(),
+            {
+                "npu_conv_hf32": False,
+                "npu_matmul_hf32": False,
+                "npu_allow_internal_format": False,
+            },
+        )
+
+        with self.assertRaises(NotImplementedError):
+            runtime.configure_dnn({"enabled": False})
+        with self.assertRaises(NotImplementedError):
+            runtime.configure_dnn({}, legacy_nocudnn=True)

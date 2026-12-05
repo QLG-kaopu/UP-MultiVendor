@@ -30,7 +30,7 @@ work=${UP_BENCH_ROOT:-"$up/../up-bench"}
 mkdir -p "$work"
 work=$(cd "$work" && pwd -P)
 verify_rev=b056c2a01f0a9a0be87eb46b01dac16a5f6c9e2c
-verify="$work/src/up-model-verify-${verify_rev:0:12}"
+verify=${UP_VERIFY_ROOT:-"$work/src/up-model-verify-${verify_rev:0:12}"}
 export IMAGENET_ROOT="$work/data/imagenet" UP_IMAGENET_ROOT="$work/data/imagenet"
 export COCO_ROOT="$work/data/coco" COCO_YOLO_YAML="$work/data/coco/coco.yaml"
 export OBJECTS365_WEIGHTS="$work/weights/yolo26s-objv1-150.pt"
@@ -52,7 +52,13 @@ install_env() {
     python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu126
   fi
   local lock="$VIRTUAL_ENV/vendor-torch.txt"
-  python -c 'from importlib.metadata import version; print("torch=="+version("torch")); print("torchvision=="+version("torchvision"))' > "$lock"
+  python -c 'from importlib.metadata import PackageNotFoundError, version
+for pkg in ("torch", "torchvision", "torch-npu", "torch-mlu"):
+    try:
+        print(pkg + "==" + version(pkg))
+    except PackageNotFoundError:
+        pass
+' > "$lock"
   python -m pip install -c "$lock" -r "$up/requirements/runtime.txt" 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
   if [[ $task == resnet50 || $task == yolo26-cls ]]; then
     python -m pip install -c "$lock" -r "$up/requirements/imagenet-data.txt"
