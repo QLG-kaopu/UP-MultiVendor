@@ -58,7 +58,7 @@ mkdir -p up-reproduction && cd up-reproduction
 git clone https://github.com/jingfengou/UP-MultiVendor.git
 ```
 
-**NVIDIA A800 / A100**（宿主机需支持 CUDA 12.6，并安装 NVIDIA Container Toolkit）
+**NVIDIA A800 / A100** 需要支持 CUDA 12.6 的驱动和 NVIDIA Container Toolkit。
 
 ```bash
 docker run --rm -it --gpus all --shm-size=16g \
@@ -67,7 +67,7 @@ docker run --rm -it --gpus all --shm-size=16g \
   nvidia/cuda:12.6.3-devel-ubuntu24.04 bash
 ```
 
-**沐曦 C500**（宿主机需 MACA 3.8.1 配套驱动；镜像需要授权时先运行 `docker login cr.metax-tech.com`）
+**沐曦 C500** 需要 MACA 3.8.1 配套驱动。拉取镜像需要授权时，先运行 `docker login cr.metax-tech.com`。
 
 ```bash
 docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm-size=16g \

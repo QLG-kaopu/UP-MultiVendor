@@ -14,7 +14,7 @@ sudo docker pull "$IMAGE"
 sudo docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}'
 ```
 
-实验镜像摘要为 `sha256:1a10a6cc56741f5e84da5dd6f0aa9dc4cfd420d66188e43983c9a3efd9d85ab0`。本机已有该摘要时可直接启动容器。遇到 `pull access denied` 或 `token is expired` 时，使用开发者平台当前提供的凭据重新登录。
+实验镜像摘要为 `sha256:1a10a6cc56741f5e84da5dd6f0aa9dc4cfd420d66188e43983c9a3efd9d85ab0`。已有相同摘要的镜像可跳过拉取。遇到 `pull access denied` 或 `token is expired` 时，使用开发者平台当前提供的凭据重新登录。
 
 如果已经按 README 克隆了项目，进入 `up-work` 后直接执行第 2 节。
 
