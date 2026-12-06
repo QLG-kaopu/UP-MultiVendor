@@ -24,10 +24,11 @@ runtime:
 | [up/platform/ascend_npu/runtime.py](runtime.py) | `Backend`、`configure_dnn()`、`dnn_state()`、`_install_odd_stride_fp32_conv2d_guard()` | 封装昇腾专属的 CANN / `torch_npu` 策略映射、审计字段输出与 CANN 8.5.0 算子异常规避。 |
 | [up/runtime/backend.py](../../runtime/backend.py) | `_parse_dnn_options()`、`dnn_state()`（默认返回 `{}`） | 复用 DNN 参数校验逻辑，并为各厂商后端提供统一的审计扩展点，避免公共审计模块出现厂商分支判断。 |
 | [up/utils/general/recipe_audit.py](../../utils/general/recipe_audit.py) | 在 `dnn` 审计字典中合入 `**runner.runtime.dnn_state()` | 记录后端实际生效的精度/策略开关（如昇腾的 HF32 与内部格式状态），CUDA 平台返回 `{}` 无变化。 |
+| [up/tasks/det/plugins/detr/data/data_builder.py](../../tasks/det/plugins/detr/data/data_builder.py) | `_runtime_all_gather()`（基于 `dist.all_gather_object()`）并在 `finish_evaluation()` 中对非 CUDA 后端替换 `util.misc.all_gather` / `datasets.coco_eval.all_gather` | Facebook 官方 DETR 的 `util/misc.py:all_gather` 硬编码了 `.to("cuda")` 与 `device="cuda"`，多卡评估汇总会报 CUDA 不可用；替换后支持 HCCL 及所有非 CUDA 后端。 |
 | [up/tasks/det/plugins/yolo26/models/model.py](../../tasks/det/plugins/yolo26/models/model.py) | `YOLO26ForUP.check_amp()` 增加 `device.type != "cuda"` 分支 | Ultralytics 官方 `check_amp()` 硬编码了 CUDA 检测，非 CUDA 设备直接报错；改为在当前设备做一次 FP32 与 `get_runtime().amp.autocast` 前向有限性校验，CUDA 仍走原逻辑。 |
 | [up/tasks/det/plugins/yolo26/utils/seed_helper.py](../../tasks/det/plugins/yolo26/utils/seed_helper.py) | `initialize_seed()` 在 `runtime.device_type != "cuda"` 时补调 `runtime.module.manual_seed(_all)`，并在 `deterministic=True` 时调用 `runtime.configure_dnn({"deterministic": True})` | Ultralytics `init_seeds()` 仅设置 `torch.cuda` 随机种子且不触发非 CUDA 后端的确定性配置；补齐后适用于所有非 CUDA 平台。 |
 | [scripts/main_experiment.sh](../../../scripts/main_experiment.sh) | `vendor-torch.txt` 增锁 `torch-npu` / `torch-mlu`；支持 `UP_VERIFY_ROOT` 覆盖验证仓路径 | 防止 `pip install` 升级或冲掉已安装的厂商 PyTorch 插件包；允许本地指向带 NPU 计时支持的 `up-model-verify`。 |
-| [tests/test_adapter_configuration.py](../../../tests/test_adapter_configuration.py) | `test_ascend_configure_dnn_maps_hf32_and_deterministic` | 校验 `ascend_npu` 的 `allow_tf32` 双开关映射、`deterministic` 内部格式切换、禁用 CANN 报错契约及 `dnn_state()` 输出。 |
+| [tests/test_adapter_configuration.py](../../../tests/test_adapter_configuration.py) | `test_ascend_configure_dnn_maps_hf32_and_deterministic`、`test_detr_finish_evaluation_replaces_all_gather_only_off_cuda` | 校验 `ascend_npu` 的 `allow_tf32` 双开关映射、`deterministic` 内部格式切换、禁用 CANN 报错契约与 `dnn_state()` 输出，以及 DETR 非 CUDA 分布式评估替换逻辑。 |
 
 ## CANN / torch_npu 关键适配说明
 

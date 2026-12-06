@@ -8,12 +8,12 @@
 
 ```bash
 npu-smi info
-IMAGE=quay.io/ascend/cann:8.5.0-910b-ubuntu22.04-py3.11
+IMAGE=swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.11
 sudo docker pull "$IMAGE"
 sudo docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}'
 ```
 
-国内环境也可使用昇腾镜像仓库（AscendHub / 华为云 SWR）中同版本的 CANN 8.5.0（910B、Ubuntu 22.04、Python 3.11）镜像；宿主机已预装 CANN 8.5.0 容器环境时可直接跳到第 3 节。
+官方多架构镜像摘要为 `sha256:3faee0835b3900a2a77dbe02775fd34bc521d12e23eb8603f9c9f16013a9d015`（`linux/amd64` 摘要 `sha256:2dd3461307d039ccb83c8185ab888f27eefa149171fff02cf704b45088c43b22`），与海外官方源 `quay.io/ascend/cann:8.5.0-910b-ubuntu22.04-py3.11` 逐字节一致。容器入口默认加载 CANN 8.5.0 环境并将 `/usr/local/python3.11.14/bin` 加入 `PATH`；若环境已预装 CANN 8.5.0 容器（或通过云平台直接拉起上述镜像），可跳到第 3 节。
 
 从 README 已经克隆项目的用户直接在 `up-work` 目录继续。
 
@@ -63,30 +63,35 @@ sudo docker run -it --name up-910b --shm-size=16g \
 ## 3. 在容器内安装 UP
 
 ```bash
-# 加载容器内 CANN 环境变量（按镜像路径二选一）
-if [[ -f /usr/local/Ascend/cann/set_env.sh ]]; then
-  source /usr/local/Ascend/cann/set_env.sh
-elif [[ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]]; then
+# 官方镜像 docker run 入口已加载 CANN 与 Python 3.11 路径；若通过 SSH 进入云容器未继承镜像 ENV，先补齐路径：
+export PATH="/usr/local/python3.11.14/bin:$PATH"
+export LD_LIBRARY_PATH="/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/python3.11.14/lib:${LD_LIBRARY_PATH:-}"
+if [[ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]]; then
   source /usr/local/Ascend/ascend-toolkit/set_env.sh
+elif [[ -f /usr/local/Ascend/cann/set_env.sh ]]; then
+  source /usr/local/Ascend/cann/set_env.sh
 fi
 
 # Ubuntu 22.04 使用 libglib2.0-0（Ubuntu 24.04 镜像为 libglib2.0-0t64）
 apt-get update && apt-get install -y git curl unzip util-linux build-essential \
   libgl1 libglib2.0-0 ca-certificates
 
+# 国内网络建议先设置 PyPI 镜像源（可选）：
+# export PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple
 python3.11 -m venv .venv-ascend_npu
 source .venv-ascend_npu/bin/activate
 python -m pip install --upgrade pip
-python -m pip install torch==2.7.1+cpu torchvision==0.22.1+cpu \
+python -m pip install --no-deps torch==2.7.1+cpu torchvision==0.22.1+cpu \
   --index-url https://download.pytorch.org/whl/cpu
-python -m pip install torch-npu==2.7.1.post2
+python -m pip install filelock typing-extensions sympy networkx jinja2 fsspec pillow \
+  numpy==1.26.4 attrs decorator psutil absl-py tornado torch-npu==2.7.1.post2
 
 TASK=yolox-s
 bash scripts/main_experiment.sh install "$TASK"
 python -c 'import torch, torch_npu; print(torch.__version__, torch_npu.__version__, torch.npu.device_count(), torch.npu.get_device_name(0))'
 ```
 
-若容器内 Python 3.11 通过 Conda 提供（如 `/opt/conda/bin/python`），可用 `conda create -y --override-channels -c conda-forge -p .venv-ascend_npu python=3.11 pip` 替代 `python3.11 -m venv`；若镜像已预装配套的 `torch`、`torchvision` 与 `torch-npu`，可直接创建 `--system-site-packages` 虚拟环境并跳过 `pip install torch*` 两行。
+官方 CANN 基础镜像未预装 CANN 算子编译所需的 Python 依赖（`attrs`、`decorator`、`psutil`、`absl-py`、`tornado`），上方 `pip install` 已一并补齐，避免首次配置 `allow_hf32` 时触发 `No module named 'decorator'`；同时采用 `--no-deps` 安装 CPU 版 `torch`/`torchvision` 再从常规 PyPI 装依赖，避免国内下载通用依赖轮子走慢速源。若容器内 Python 3.11 通过 Conda 提供（如 `/opt/conda/bin/python`），可用 `conda create -y --override-channels -c conda-forge -p .venv-ascend_npu python=3.11 pip` 替代 `python3.11 -m venv`；若镜像已预装配套的 `torch`、`torchvision` 与 `torch-npu`，可直接创建 `--system-site-packages` 虚拟环境并跳过 `pip install torch*` 两行。
 
 昇腾后端（`ascend_npu`）的检测专用算子通过 [native_ops.py](../../up/platform/ascend_npu/native_ops.py) 与 [nms.py](../../up/platform/ascend_npu/nms.py)（基于共享 PyTorch 实现）提供，`install` 阶段无需编译 C++/CUDA 扩展。`runtime.dnn.allow_tf32=false` 会同时关闭 `torch.npu.conv.allow_hf32` 与 `torch.npu.matmul.allow_hf32`（`torch_npu` 默认开启 `conv.allow_hf32`），保证严格 FP32 配方按 IEEE FP32 执行。
 
@@ -111,6 +116,7 @@ ls /work/up-bench/data/coco/annotations/instances_{train2017,val2017}.json
 
 ```bash
 bash scripts/main_experiment.sh run yolox-s accuracy    # 完整四卡训练并验证
+# 在 up-model-verify 合并昇腾计时提交前，跑 efficiency 需先导出 UP_VERIFY_ROOT 指向带 NPU 计时器的验证仓目录
 bash scripts/main_experiment.sh run yolox-s efficiency  # 四卡前十轮效率计时
 ```
 

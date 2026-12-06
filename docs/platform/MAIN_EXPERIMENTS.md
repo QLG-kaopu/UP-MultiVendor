@@ -1,43 +1,43 @@
 # 主实验复现指南
 
-| 模型（官方源码） · `TASK`（训练 YAML） | 数据集 / 指标 | 卡数 × 每卡 batch · 训练配置 | 官方精度 | 改版 UP · NVIDIA | 改版 UP · C500 | 作者源码复跑 |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| [FAIR ResNet50](https://github.com/facebookarchive/fb.resnet.torch/tree/985e569d468d23baeef5b952954dcdf3c61c5e73) · [`resnet50`](../../configs/benchmarks/reference_aligned/resnet50_fair_native.yaml) | ImageNet-1K / 单中心裁剪 Top-1 | 4×64 · 90 轮，FP32，Nesterov SGD，LR 0.1 | 75.5% | 75.448%（A800） | 75.432%（−0.021%） | 75.746% |
-| [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX/tree/419778480ab6ec0590e5d3831b3afb3b46ab2aa3) · [`yolox-s`](../../configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml) | COCO 2017 / AP50:95 | 4×16 · 300 轮，AMP，Nesterov SGD，目标 LR 0.01 | 40.5 AP | 39.336 AP（A800） | 39.406 AP（+0.177%） | 40.630 AP |
-| [YOLO26s 检测](https://github.com/ultralytics/ultralytics/tree/557e95b99c24c5b0d4eb5973d5d54a20a799566a) · [`yolo26-det`](../../configs/benchmarks/reference_aligned/yolo26s_detect.yaml) | COCO 2017 / 端到端 AP50:95 | 4×32 · Objects365v1 微调 70 轮，AMP，MuSGD，LR 0.00038 | 47.8 AP | 47.310 AP（A100） | 47.037 AP（−0.576%） | 47.308 AP |
-| [YOLO26s 分类](https://github.com/ultralytics/ultralytics/tree/v8.4.0) · [`yolo26-cls`](../../configs/benchmarks/reference_aligned/yolo26s_classify.yaml) | ImageNet-1K / Top-1 | 4×64 · 200 轮，AMP，MuSGD，LR 0.1 | 76.0% | 75.232%（A100） | 75.172%（−0.080%） | 75.222% |
-| [DETR R50](https://github.com/facebookresearch/detr/tree/29901c51d7fe8712168b8d0d64351170bc0f83e0) · [`detr`](../../configs/benchmarks/reference_aligned/detr_r50.yaml) | COCO 2017 / AP50:95 | 4×8 · 150 轮，FP32，AdamW，LR 1e-4（骨干 1e-5） | 39.5 AP | 39.514 AP（A800） | 39.628 AP（+0.288%） | 39.819 AP |
+| 模型（官方源码） · `TASK`（训练 YAML） | 数据集 / 指标 | 卡数 × 每卡 batch · 训练配置 | 官方精度 | 改版 UP · NVIDIA | 改版 UP · C500 | 改版 UP · 910B2C | 作者源码复跑 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [FAIR ResNet50](https://github.com/facebookarchive/fb.resnet.torch/tree/985e569d468d23baeef5b952954dcdf3c61c5e73) · [`resnet50`](../../configs/benchmarks/reference_aligned/resnet50_fair_native.yaml) | ImageNet-1K / 单中心裁剪 Top-1 | 4×64 · 90 轮，FP32，Nesterov SGD，LR 0.1 | 75.5% | 75.448%（A800） | 75.432%（−0.021%） | 待全量训练 | 75.746% |
+| [YOLOX-S](https://github.com/Megvii-BaseDetection/YOLOX/tree/419778480ab6ec0590e5d3831b3afb3b46ab2aa3) · [`yolox-s`](../../configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml) | COCO 2017 / AP50:95 | 4×16 · 300 轮，AMP，Nesterov SGD，目标 LR 0.01 | 40.5 AP | 39.336 AP（A800） | 39.406 AP（+0.177%） | 待全量训练 | 40.630 AP |
+| [YOLO26s 检测](https://github.com/ultralytics/ultralytics/tree/557e95b99c24c5b0d4eb5973d5d54a20a799566a) · [`yolo26-det`](../../configs/benchmarks/reference_aligned/yolo26s_detect.yaml) | COCO 2017 / 端到端 AP50:95 | 4×32 · Objects365v1 微调 70 轮，AMP，MuSGD，LR 0.00038 | 47.8 AP | 47.310 AP（A100） | 47.037 AP（−0.576%） | 待全量训练 | 47.308 AP |
+| [YOLO26s 分类](https://github.com/ultralytics/ultralytics/tree/v8.4.0) · [`yolo26-cls`](../../configs/benchmarks/reference_aligned/yolo26s_classify.yaml) | ImageNet-1K / Top-1 | 4×64 · 200 轮，AMP，MuSGD，LR 0.1 | 76.0% | 75.232%（A100） | 75.172%（−0.080%） | 待全量训练 | 75.222% |
+| [DETR R50](https://github.com/facebookresearch/detr/tree/29901c51d7fe8712168b8d0d64351170bc0f83e0) · [`detr`](../../configs/benchmarks/reference_aligned/detr_r50.yaml) | COCO 2017 / AP50:95 | 4×8 · 150 轮，FP32，AdamW，LR 1e-4（骨干 1e-5） | 39.5 AP | 39.514 AP（A800） | 39.628 AP（+0.288%） | 待全量训练 | 39.819 AP |
 
-C500 括号内的相对精度差 = `(C500 − 改版 UP NVIDIA) / 改版 UP NVIDIA × 100%`。
+C500 括号内的相对精度差 = `(C500 − 改版 UP NVIDIA) / 改版 UP NVIDIA × 100%`。昇腾 910B2C 已完成五项四卡十轮效率实验（第 10 轮验证：FAIR ResNet50 Top-1 50.94%，YOLOX-S 14.64 AP，YOLO26s 检测 44.10 AP，YOLO26s 分类 Top-1 67.76%，DETR R50 13.85 AP），全量周期精度待测。
 
 ## 训练效率
 
-### 表 1　原始实验记录（GPU 卡秒/轮）
+### 表 1　原始实验记录（加速卡卡秒/轮）
 
-每轮累加四张卡的训练计算时间，取前十轮均值。计时排除 CPU 读盘与预处理、卡间通信、独立内存复制、验证和保存。
+每轮累加四张卡的训练计算时间，取前十轮均值。计时排除 CPU 读盘与预处理、卡间通信、独立内存复制、验证和保存。昇腾 910B2C 通过 `torch_npu.profiler`（`ProfilerActivity.NPU`、`ProfilerLevel.Level0`、`ExportType.Db`）采集设备侧 `COMPUTE_TASK_INFO` 区间并集，过滤 `COMMUNICATION_OP`（HCCL）与独立 `memcpy`，与 CUDA/MACA 口径一致。
 
-| 任务 | 数据集 / 输入 | 每卡 batch / 精度 | 步/卡/轮 | UP · A800 | UP · C500 | 作者源码复跑 |
-| --- | --- | --- | ---: | ---: | ---: | ---: |
-| FAIR ResNet50 | ImageNet-1K，224 | 64 / FP32 | 5,005 | 2,655.6 | 2,360.3 | 3,063.9（A800） |
-| YOLOX-S | COCO，UP 448–832，作者 480–800 | 16 / AMP | 1,849 | 584.3 | 903.0 | 571.7（A800） |
-| YOLO26s 检测 | COCO，640 | 32 / AMP | 925 | 627.9 | 790.1 | 657.8（A100） |
-| YOLO26s 分类 | ImageNet-1K，224 | 64 / AMP | 5,005 | 547.9 | 646.9 | 564.6（A100） |
-| DETR R50 | COCO，多尺度 | 8 / FP32 | 3,696 | 5,602.3 | 4,768.1 | 3,307.2（A800） |
+| 任务 | 数据集 / 输入 | 每卡 batch / 精度 | 步/卡/轮 | UP · A800 | UP · C500 | UP · 910B2C | 作者源码复跑 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| FAIR ResNet50 | ImageNet-1K，224 | 64 / FP32 | 5,005 | 2,655.6 | 2,360.3 | 2,268.5 | 3,063.9（A800） |
+| YOLOX-S | COCO，UP 448–832，作者 480–800 | 16 / AMP | 1,849 | 584.3 | 903.0 | 798.1 | 571.7（A800） |
+| YOLO26s 检测 | COCO，640 | 32 / AMP | 925 | 627.9 | 790.1 | 2,354.1 | 657.8（A100） |
+| YOLO26s 分类 | ImageNet-1K，224 | 64 / AMP | 5,005 | 547.9 | 646.9 | 2,780.0 | 564.6（A100） |
+| DETR R50 | COCO，多尺度 | 8 / FP32 | 3,696 | 5,602.3 | 4,768.1 | 4,339.4 | 3,307.2（A800） |
 
 ### 表 2　不同口径的单卡峰值（TFLOP/s）
 
-| 计算口径 | A100 SXM4 40 GB | A800 SXM4 80 GB | C500 | C500 / A800 |
-| --- | ---: | ---: | ---: | ---: |
-| FP32 矩阵（严格 FP32） | 19.5 | 19.5 | 30 | 1.538× |
-| FP32 矢量 | 19.5 | 19.5 | 15 | 0.769× |
-| FP16 矩阵 | 312 | 312 | 240 | 0.769× |
-| BF16 矩阵 | 312 | 312 | 240 | 0.769× |
-| TF32 矩阵 | 156 | 156 | 120 | 0.769× |
-| FP16 通用算术 | 78 | — | — | — |
-| BF16 通用算术 | 39 | — | — | — |
-| 结构化稀疏矩阵（TF32 / FP16 / BF16） | 312 / 624 / 624 | 312 / 624 / 624 | — | — |
+| 计算口径 | A100 SXM4 40 GB | A800 SXM4 80 GB | C500 | C500 / A800 | 910B2C | 910B2C / A800 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FP32 矩阵（严格 FP32） | 19.5 | 19.5 | 30 | 1.538× | 88.5 | 4.537× |
+| FP32 矢量 | 19.5 | 19.5 | 15 | 0.769× | 11.1 | 0.567× |
+| FP16 矩阵 | 312 | 312 | 240 | 0.769× | 353.9 | 1.134× |
+| BF16 矩阵 | 312 | 312 | 240 | 0.769× | 353.9 | 1.134× |
+| TF32 / HF32 矩阵 | 156 | 156 | 120 | 0.769× | 176.9 | 1.134× |
+| FP16 通用算术 | 78 | — | — | — | 22.1 | — |
+| BF16 通用算术 | 39 | — | — | — | — | — |
+| 结构化稀疏矩阵（TF32 / FP16 / BF16） | 312 / 624 / 624 | 312 / 624 / 624 | — | — | — | — |
 
-NVIDIA 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也用这条路径。C500 取正睿整机规格，实测板型的分项峰值待沐曦确认。FP16、BF16、TF32 矩阵按稠密规格比较，正睿未注明稀疏性和累加精度。[A100 白皮书](https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf) · [A800 规格](https://www.deepbaytech.com/images/nvidia-a800-datasheet-nvidia-a4-2521686-zhCN.pdf) · [正睿 C500 规格](https://www.zrway.com/api/product/getFeatureModule/?sku=1004895)
+NVIDIA 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也用这条路径。C500 取正睿整机规格，实测板型的分项峰值待沐曦确认。昇腾 910B2C（64 GB HBM2e，CANN 8.5.0，`Ascend910B2C.ini` 实核为 24 AI Cube + 48 AI Vector @ 1800 MHz）按达芬奇 v2 硬件吞吐推导分项峰值：FP16/BF16 矩阵 `353.89`、HF32 矩阵 `176.95`、严格 FP32 矩阵 `88.47`、FP32/FP16 矢量 `11.06 / 22.12` TFLOP/s；关闭两路 HF32 后，`8192³` 严格 FP32 SGEMM 实测 `78.50 TFLOP/s`（相对误差 `1.12e-6`），`4096³` FP16 GEMM 实测 `318.5 TFLOP/s`。FP16、BF16、TF32/HF32 矩阵按稠密规格比较，正睿未注明稀疏性和累加精度。[A100 白皮书](https://images.nvidia.com/aem-dam/en-zz/Solutions/data-center/nvidia-ampere-architecture-whitepaper.pdf) · [A800 规格](https://www.deepbaytech.com/images/nvidia-a800-datasheet-nvidia-a4-2521686-zhCN.pdf) · [正睿 C500 规格](https://www.zrway.com/api/product/getFeatureModule/?sku=1004895)
 
 ### 表 3　C500 相对 A800 的训练效率（A800 = 100%）
 
@@ -49,7 +49,19 @@ NVIDIA 的 19.5 是 CUDA Core FP32 峰值，严格 FP32 矩阵乘也用这条路
 | YOLO26s 分类 | AMP | 0.847× | 55.0% | 110.1% | 110.1% |
 | DETR R50 | FP32 | 1.175× | 76.4% | 152.7% | — |
 
-速度比 = 表 1 的 UP A800 卡秒 ÷ UP C500 卡秒。相对效率 = 速度比 ÷ 表 2 的同口径峰值比。三项 AMP 的各列共用同一次训练计时。
+### 表 4　910B2C 相对 A800 的训练效率（A800 = 100%）
+
+| 任务 | 训练精度 | 速度比 910B2C/A800 | 按 FP32 矩阵 | 按 FP32 矢量 | 按 FP16 矩阵 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| FAIR ResNet50 | FP32 | 1.171× | 25.8% | 206.4% | — |
+| YOLOX-S | AMP | 0.732× | 16.1% | 129.1% | 64.5% |
+| YOLO26s 检测 | AMP | 0.267× | 5.9% | 47.0% | 23.5% |
+| YOLO26s 分类 | AMP | 0.197× | 4.3% | 34.8% | 17.4% |
+| DETR R50 | FP32 | 1.291× | 28.5% | 227.6% | — |
+
+速度比 = 表 1 的 UP A800 卡秒 ÷ 目标卡卡秒。相对效率 = 速度比 ÷ 表 2 的同口径峰值比。三项 AMP 的各列共用同一次训练计时。
+
+910B2C 的 Cube FP32 矩阵峰值（88.5）是 Vector FP32（11.1）的 8 倍，因此两项严格 FP32 任务虽实测快于 A800 与 C500，但受非矩阵矢量算子制约，按 FP32 矩阵归一为 `25.8% / 28.5%`，按 FP32 矢量归一超过 `200%`。YOLOX-S 实测 `798.1` 卡秒（快于 C500），按 FP16 矩阵归一为 `64.5%`。两项 YOLO26s 任务保留官方 `deterministic: true` 配方，关闭 `allow_internal_format` 走 `aclnn` 后，确定性串行归约内核（`BNTrainingUpdateGrad`、`Conv2DBackpropFilter` 等）仍占约 71% / 82% 计算时间。
 
 ## 1. 下载仓库，启动容器
 
@@ -76,6 +88,20 @@ docker run --rm -it --device=/dev/dri --device=/dev/mxcd --group-add video --shm
   cr.metax-tech.com/public-library/maca-pytorch:3.8.1.2-torch2.10-py312-ubuntu24.04-amd64 bash
 ```
 
+**昇腾 910B**（宿主机需 CANN 8.5.0 配套驱动与固件，将 `--device=/dev/davinci0..3` 替换为分配的 4 张物理卡号；详细挂载与离线用法见 [910B 安装与运行指南](ASCEND_910B.md)）
+
+```bash
+docker run --rm -it --shm-size=16g \
+  --device=/dev/davinci0 --device=/dev/davinci1 --device=/dev/davinci2 --device=/dev/davinci3 \
+  --device=/dev/davinci_manager --device=/dev/devmm_svm --device=/dev/hisi_hdc \
+  -v /usr/local/dcmi:/usr/local/dcmi -v /usr/local/bin/npu-smi:/usr/local/bin/npu-smi \
+  -v /usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64:ro \
+  -v /usr/local/Ascend/driver/version.info:/usr/local/Ascend/driver/version.info:ro \
+  -v "$PWD:/work" -w /work/UP-MultiVendor \
+  -e PLATFORM=ascend_npu -e ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 -e HCCL_EXEC_TIMEOUT=1800 \
+  swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.11 bash
+```
+
 **其他已接入的显卡**：用厂商镜像和设备参数启动四卡容器，挂载 `-v "$PWD:/work"`，设置 `-w /work/UP-MultiVendor`，用 `-e PLATFORM=平台注册名` 选择后端。[新显卡接入指南](ADDING_VENDOR.md)
 
 ## 2. 安装并激活环境
@@ -86,7 +112,7 @@ export TASK=yolox-s  # 换任务时填写表中 TASK
 export UP_BENCH_ROOT=/work/up-bench
 VENV="/work/venvs/$PLATFORM-$TASK"
 
-# 上述 Ubuntu 24.04 镜像使用以下系统包
+# Ubuntu 24.04 镜像（NVIDIA / 沐曦）使用 libglib2.0-0t64；Ubuntu 22.04 镜像（昇腾 910B）改用 libglib2.0-0，且无需安装 python3.12-*
 apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
   git curl unzip util-linux build-essential libgl1 libglib2.0-0t64 python3.12-dev python3.12-venv ca-certificates
 ```
@@ -95,6 +121,7 @@ apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
 | --- | --- |
 | NVIDIA A800 / A100 | `/usr/bin/python3.12 -m venv "$VENV"` |
 | 沐曦 C500 | `/opt/conda/bin/python3 -m venv --system-site-packages "$VENV"` |
+| 昇腾 910B | `python3.11 -m venv "$VENV"`（镜像入口已加载 CANN 环境），激活后先安装 `torch==2.7.1+cpu torchvision==0.22.1+cpu`（`--no-deps --index-url https://download.pytorch.org/whl/cpu`）、`torch-npu==2.7.1.post2` 及 CANN 依赖（详见 [910B 指南](ASCEND_910B.md)） |
 | 其他已接入平台 | `python3 -m venv --system-site-packages "$VENV"`（使用已安装厂商 Torch、TorchVision 和适配插件的 Python） |
 
 ```bash
@@ -120,7 +147,7 @@ bash scripts/main_experiment.sh run "$TASK" efficiency  # 四卡前十轮计时
 
 `prepare` 准备数据、权重、标签和计时工具。宿主机 `up-reproduction/up-bench/data/` 下，分类用 `imagenet/{train,val}/`，检测用 `coco/{images,annotations}/`。
 
-两种模式共用页首 `TASK` 对应的训练 YAML。`efficiency` 叠加[四卡十轮计时配置](../../configs/benchmarks/efficiency.yaml)，沿用完整训练的学习率和增强计划。新平台计时需支持设备内核 profiler 事件。
+两种模式共用页首 `TASK` 对应的训练 YAML。`efficiency` 叠加[四卡十轮计时配置](../../configs/benchmarks/efficiency.yaml)，沿用完整训练的学习率和增强计划。新平台计时需支持设备内核 profiler 事件；在 `up-model-verify` 合并昇腾计时提交前，910B 跑 `efficiency` 需先导出 `UP_VERIFY_ROOT` 指向带 NPU 计时器的 `up-model-verify` 目录。
 
 ### 复用源码包
 
@@ -158,7 +185,7 @@ bash scripts/main_experiment.sh evaluate "$TASK" "$CHECKPOINT"
 | --- | --- | --- |
 | `resnet50` | `outputs/results/metrics.json` | 最大 `top1`（%） |
 | `yolox-s` | `outputs/results/metrics.json` | 最大 `bbox.AP` × 100 |
-| `yolo26-det` | NVIDIA 用 `offline-ap.log`，C500 用 `eval.log` | NVIDIA 用 `ap`，C500 用 `metrics/mAP50-95(B)` × 100 |
+| `yolo26-det` | NVIDIA 用 `offline-ap.log`，C500 / 910B 用 `eval.log` | NVIDIA 用 `ap`，C500 / 910B 用 `metrics/mAP50-95(B)` × 100 |
 | `yolo26-cls` | `eval.log` | `metrics/accuracy_top1` × 100 |
 | `detr` | `eval.log` | `bbox.AP` × 100 |
 
