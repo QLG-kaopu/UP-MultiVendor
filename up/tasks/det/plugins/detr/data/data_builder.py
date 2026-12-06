@@ -4,6 +4,7 @@ import importlib
 from argparse import Namespace
 
 import torch
+import torch.distributed as dist
 from torch.utils.data import (
     DataLoader,
     DistributedSampler,
@@ -12,11 +13,24 @@ from torch.utils.data import (
 )
 
 from up.data.metrics.base_evaluator import Metric
+from up.runtime import get_runtime
 from up.utils.env.dist_helper import env
 from up.utils.general.registry_factory import DATA_BUILDER_REGISTY
 
 from ..models.detr import OfficialDetr
 from ..utils.source_helper import load_source
+
+
+def _runtime_all_gather(data):
+    """Device-agnostic replacement for DETR's CUDA-hardcoded all_gather."""
+    if not (dist.is_available() and dist.is_initialized()):
+        return [data]
+    world_size = dist.get_world_size()
+    if world_size == 1:
+        return [data]
+    gathered = [None] * world_size
+    dist.all_gather_object(gathered, data)
+    return gathered
 
 
 class DetrDataset(torch.utils.data.Dataset):
@@ -56,6 +70,11 @@ class DetrDataset(torch.utils.data.Dataset):
         return []
 
     def finish_evaluation(self):
+        if get_runtime().device_type != "cuda":
+            importlib.import_module("util.misc").all_gather = _runtime_all_gather
+            importlib.import_module(
+                "datasets.coco_eval"
+            ).all_gather = _runtime_all_gather
         self.evaluator.synchronize_between_processes()
 
     def evaluate(self, res_file, results=None):

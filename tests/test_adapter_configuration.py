@@ -13,7 +13,8 @@ from tools import prepare_training_init
 from up.models import model_helper
 from up.platform.ascend_npu.runtime import Backend as AscendBackend
 from up.runtime import backend
-from up.tasks.det.plugins.detr.data.data_builder import DetrLoader
+from up.tasks.det.plugins.detr.data import data_builder as detr_data
+from up.tasks.det.plugins.detr.data.data_builder import DetrDataset, DetrLoader
 from up.tasks.det.plugins.detr.utils import source_helper as detr_source
 from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
 from up.tasks.det.plugins.yolo26.data.data_builder import YOLO26Loader
@@ -189,3 +190,52 @@ class AdapterConfigurationTest(unittest.TestCase):
             runtime.configure_dnn({"enabled": False})
         with self.assertRaises(NotImplementedError):
             runtime.configure_dnn({}, legacy_nocudnn=True)
+
+    def test_detr_finish_evaluation_replaces_all_gather_only_off_cuda(self):
+        orig_gather = object()
+        fake_misc = SimpleNamespace(all_gather=orig_gather)
+        fake_coco = SimpleNamespace(all_gather=orig_gather)
+        dataset = DetrDataset(SimpleNamespace())
+        dataset.evaluator = Mock()
+
+        with (
+            patch.dict(
+                sys.modules,
+                {"util.misc": fake_misc, "datasets.coco_eval": fake_coco},
+            ),
+            patch.object(
+                detr_data,
+                "get_runtime",
+                return_value=SimpleNamespace(device_type="cuda"),
+            ),
+        ):
+            dataset.finish_evaluation()
+        self.assertIs(fake_misc.all_gather, orig_gather)
+        self.assertIs(fake_coco.all_gather, orig_gather)
+
+        with (
+            patch.dict(
+                sys.modules,
+                {"util.misc": fake_misc, "datasets.coco_eval": fake_coco},
+            ),
+            patch.object(
+                detr_data,
+                "get_runtime",
+                return_value=SimpleNamespace(device_type="npu"),
+            ),
+        ):
+            dataset.finish_evaluation()
+        self.assertIs(fake_misc.all_gather, detr_data._runtime_all_gather)
+        self.assertIs(fake_coco.all_gather, detr_data._runtime_all_gather)
+        self.assertEqual(dataset.evaluator.synchronize_between_processes.call_count, 2)
+
+        def fake_gather(out, obj):
+            out[:] = [obj, "peer"]
+
+        with (
+            patch.object(detr_data.dist, "is_available", return_value=True),
+            patch.object(detr_data.dist, "is_initialized", return_value=True),
+            patch.object(detr_data.dist, "get_world_size", return_value=2),
+            patch.object(detr_data.dist, "all_gather_object", side_effect=fake_gather),
+        ):
+            self.assertEqual(detr_data._runtime_all_gather("local"), ["local", "peer"])
