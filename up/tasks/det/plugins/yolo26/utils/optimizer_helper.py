@@ -8,6 +8,7 @@ from up.utils.general.registry_factory import OPTIMIZER_REGISTRY
 from up.utils.model.optimizer_helper import BaseOptimizer
 
 from ..models.model import official_model
+from .musgd import MuSGD
 
 
 @OPTIMIZER_REGISTRY.register("official_yolo26")
@@ -89,8 +90,6 @@ class YOLO26Optimizer(BaseOptimizer):
             raise ValueError("Optimizer type must match the model recipe")
         if options.optimizer == "SGD":
             return super().get_optimizer(cfg_optim)
-        from ultralytics.optim import MuSGD
-
         groups = cfg_optim["kwargs"]["params"]
         if options.task == "classify":
             return MuSGD(params=groups)
@@ -104,6 +103,7 @@ class YOLO26Optimizer(BaseOptimizer):
             sgd=options.sgd_w,
             param_names=first["param_names"],
             cls_w=options.cls_w,
+            detection=True,
         )
         for group in remaining:
             optimizer.add_param_group(group)

@@ -10,14 +10,27 @@ from up.utils.general.registry_factory import HOOK_REGISTRY
 from ..models.model import official_model
 
 
+class EarlyStopping:
+    def __init__(self, patience):
+        self.best_fitness = 0.0
+        self.best_epoch = 0
+        self.patience = patience or float("inf")
+
+    def __call__(self, epoch, fitness):
+        if fitness is None:
+            return False
+        if fitness > self.best_fitness or self.best_fitness == 0:
+            self.best_fitness = fitness
+            self.best_epoch = epoch
+        return epoch - self.best_epoch >= self.patience
+
+
 @HOOK_REGISTRY.register("official_yolo26")
 class YOLO26EpochHook(Hook):
     def before_train(self):
         runner = self.runner_ref()
         if runner.start_iter % runner.train_epoch_size:
             raise ValueError("Official YOLO26 resume requires an epoch boundary")
-        from ultralytics.utils.torch_utils import EarlyStopping
-
         self.stopper = EarlyStopping(
             patience=official_model(runner.model).options.patience
         )

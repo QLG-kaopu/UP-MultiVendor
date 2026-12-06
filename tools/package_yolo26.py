@@ -16,7 +16,7 @@ else:
 
 
 def build(checkpoint, expected_sha, config, source, output, *, task):
-    from up.tasks.det.plugins.yolo26.utils.source_helper import load_source
+    from up.tasks.det.plugins.yolo26.models.network import YOLO26Network
 
     with checkpoint.open("rb") as stream:
         authenticate(stream, expected_sha)
@@ -31,11 +31,7 @@ def build(checkpoint, expected_sha, config, source, output, *, task):
         {"detect": "yolo26s.yaml", "classify": "yolo26s-cls.yaml"}[task],
     ):
         raise ValueError(f"Expected the official UP YOLO26s {task} configuration")
-    load_source(source, spec["package_sha256"])
-    from ultralytics.nn.tasks import ClassificationModel, DetectionModel
-
-    cls = DetectionModel if task == "detect" else ClassificationModel
-    network = cls(spec["recipe"]["model"], nc=spec["classes"], verbose=False)
+    network = YOLO26Network(task, spec["classes"])
     prefix = module["name"] + ".network."
     state = payload["ema"]["ema_state_dict"]
     if not state or not all(key.startswith(prefix) for key in state):
@@ -60,7 +56,7 @@ def build(checkpoint, expected_sha, config, source, output, *, task):
     if task == "detect":
         if not head.end2end or head.nc != spec["classes"]:
             raise ValueError("Expected the YOLO26 end-to-end detection head")
-        head.dynamic, head.format = True, "torchscript"
+        head.dynamic = True
         metadata["stride"] = int(network.stride.max())
         shapes.extend([(side // 2, side), (side, metadata["stride"])])
     with torch.inference_mode():
@@ -90,9 +86,8 @@ def main(task=None):
     )
     p.add_argument(
         "--source",
-        required=True,
         type=Path,
-        help="Pinned task source at build time",
+        help="Accepted for compatibility with older commands",
     )
     p.add_argument("--output", required=True, type=Path)
     a = p.parse_args()

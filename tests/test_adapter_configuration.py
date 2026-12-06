@@ -118,18 +118,14 @@ class AdapterConfigurationTest(unittest.TestCase):
         predictor = object.__new__(inference_helper.YOLO26Inference)
         predictor.detector = Mock()
         predictor.recipe = {"iou": 0.7, "max_det": 300}
-        utils = Mock()
-        nms = utils.nms.non_max_suppression
-        nms.return_value = []
         output = {"official_predictions": [], "origin_image": [], "filenames": []}
-        with (
-            patch.dict(sys.modules, {"ultralytics.utils": utils}),
-            patch.object(inference_helper, "official_model"),
-        ):
+        with patch.object(
+            inference_helper, "filter_detections", return_value=[]
+        ) as filter_rows:
             for configured, expected in [(None, 0.25), (0, 0), (0.8, 0.8)]:
                 predictor.recipe["conf"] = configured
                 predictor.map_back(output)
-                self.assertEqual(nms.call_args.kwargs["conf_thres"], expected)
+                self.assertEqual(filter_rows.call_args.args[1], expected)
 
     def test_loaders_resume_only_between_epochs(self):
         class Batches(list):

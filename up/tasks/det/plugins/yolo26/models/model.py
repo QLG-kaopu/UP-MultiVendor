@@ -1,6 +1,7 @@
-"""Pinned official YOLO26 model/loss as a UP dictionary-batch module."""
+"""Connect the YOLO26s network and loss to UP's dictionary batches."""
 
 import random
+from types import SimpleNamespace
 
 import torch
 from torch import nn
@@ -10,20 +11,18 @@ from up.utils.general.registry_factory import MODULE_ZOO_REGISTRY
 
 from ..utils.source_helper import load_source, sha256
 from .loss import build_detection_loss
+from .network import YOLO26Network
 
 
 @MODULE_ZOO_REGISTRY.register("official_yolo26")
 class YOLO26ForUP(nn.Module):
-    """Build the official network directly, without constructing a Trainer.
-
-    Images and targets keep official batch keys. Detection normalization happens
-    once here, after the runtime transfers tensors to the selected device.
-    """
+    """Normalize detection images after the runtime moves the batch to the device."""
 
     def __init__(
         self,
-        source,
-        package_sha256,
+        source=None,
+        package_sha256=None,
+        *,
         task,
         recipe,
         classes,
@@ -33,26 +32,22 @@ class YOLO26ForUP(nn.Module):
         from_checkpoint=False,
     ):
         super().__init__()
-        load_source(source, package_sha256)
-        from ultralytics.cfg import get_cfg
-        from ultralytics.nn.tasks import (
-            ClassificationModel,
-            DetectionModel,
-            load_checkpoint,
-        )
-
-        self.task, self.options = task, get_cfg(overrides=recipe)
+        expected = {"detect": "yolo26s.yaml", "classify": "yolo26s-cls.yaml"}
+        if task not in expected or recipe["model"] != expected[task]:
+            raise ValueError("Expected the YOLO26s detection or classification recipe")
+        self.task, self.options = task, SimpleNamespace(**recipe)
         if task == "detect" and from_checkpoint:
-            self.network = DetectionModel(
-                recipe["model"], nc=classes, ch=3, verbose=False
-            )
+            self.network = YOLO26Network(task, classes)
         elif task == "detect":
             if pretrained is None or sha256(pretrained) != pretrained_sha256:
                 raise ValueError(
                     "Detection requires verified official Objects365 initialization"
                 )
+            load_source(source, package_sha256)
+            from ultralytics.nn.tasks import load_checkpoint
+
             weights, _ = load_checkpoint(pretrained, device="cpu")
-            self.network = DetectionModel(weights.yaml, nc=classes, ch=3, verbose=False)
+            self.network = YOLO26Network(task, classes, weights.yaml)
             if not self.network.end2end:
                 raise ValueError(
                     "The official YOLO26 detection recipe requires an end-to-end head"
@@ -67,9 +62,7 @@ class YOLO26ForUP(nn.Module):
                 raise ValueError(
                     "Classification recipe starts from random initialization"
                 )
-            self.network = ClassificationModel(
-                recipe["model"], nc=classes, ch=3, verbose=False
-            )
+            self.network = YOLO26Network(task, classes)
             for module in self.network.modules():
                 if not self.options.pretrained and hasattr(module, "reset_parameters"):
                     module.reset_parameters()

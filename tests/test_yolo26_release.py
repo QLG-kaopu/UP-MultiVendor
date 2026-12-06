@@ -206,16 +206,9 @@ class TrainingContracts(unittest.TestCase):
             runtime=SimpleNamespace(platform="metax_cuda"),
             recipe={"iou": 0.7, "max_det": 300},
         )
-        module = YOLO26Inference.__module__
-        with (
-            patch(
-                module + ".official_model",
-                return_value=SimpleNamespace(network=SimpleNamespace(end2end=True)),
-            ),
-            patch.object(
-                torchvision.ops, "nms", side_effect=AssertionError("unexpected NMS")
-            ) as sentinel,
-        ):
+        with patch.object(
+            torchvision.ops, "nms", side_effect=AssertionError("unexpected NMS")
+        ) as sentinel:
             upstream = nms.non_max_suppression
 
             def observe(*args, **kwargs):

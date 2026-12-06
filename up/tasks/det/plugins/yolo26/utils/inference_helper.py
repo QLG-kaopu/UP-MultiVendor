@@ -1,5 +1,6 @@
 """YOLO26 image preprocessing/output conversion for UP's common inference command."""
 
+import cv2
 import numpy as np
 import torch
 from PIL import Image
@@ -7,8 +8,56 @@ from PIL import Image
 from up.apis.inference import BaseInference
 from up.utils.general.registry_factory import INFERENCER_REGISTRY
 
-from ..models.model import official_model
-from .source_helper import load_source
+from ..data.classification import classification_transform
+
+
+def letterbox(image, size, rectangular):
+    height, width = image.shape[:2]
+    gain = min(size / height, size / width)
+    resized_width, resized_height = round(width * gain), round(height * gain)
+    pad_width, pad_height = size - resized_width, size - resized_height
+    if rectangular:
+        pad_width, pad_height = pad_width % 32, pad_height % 32
+    if (width, height) != (resized_width, resized_height):
+        image = cv2.resize(
+            image, (resized_width, resized_height), interpolation=cv2.INTER_LINEAR
+        )
+    pad_width, pad_height = pad_width / 2, pad_height / 2
+    return cv2.copyMakeBorder(
+        image,
+        round(pad_height - 0.1),
+        round(pad_height + 0.1),
+        round(pad_width - 0.1),
+        round(pad_width + 0.1),
+        cv2.BORDER_CONSTANT,
+        value=(114, 114, 114),
+    )
+
+
+def filter_detections(predictions, confidence, max_det):
+    if isinstance(predictions, tuple):
+        predictions = predictions[0]
+    if not 0 <= confidence <= 1:
+        raise ValueError("Confidence must be between zero and one")
+    return [rows[rows[:, 4] > confidence][:max_det] for rows in predictions]
+
+
+def scale_boxes(boxes, input_shape, original_size):
+    height, width = input_shape
+    original_width, original_height = original_size
+    gain = min(height / original_height, width / original_width)
+    pad_x = round((width - original_width * gain) / 2 - 0.1)
+    pad_y = round((height - original_height * gain) / 2 - 0.1)
+    boxes[..., 0] -= pad_x
+    boxes[..., 1] -= pad_y
+    boxes[..., 2] -= pad_x
+    boxes[..., 3] -= pad_y
+    boxes /= gain
+    boxes[..., 0].clamp_(0, original_width)
+    boxes[..., 1].clamp_(0, original_height)
+    boxes[..., 2].clamp_(0, original_width)
+    boxes[..., 3].clamp_(0, original_height)
+    return boxes
 
 
 @INFERENCER_REGISTRY.register("official_yolo26")
@@ -16,26 +65,15 @@ class YOLO26Inference(BaseInference):
     class_id_space = "coco_category_id"
 
     def build_data(self):
-        source = self.config["official"]
-        load_source(source["source"], source["package_sha256"])
-        from ultralytics.data.augment import LetterBox, classify_transforms
-
         self.color_mode = "RGB"
         self.recipe = self.config["dataset"]["recipe"]
         self.image_size = self.recipe["imgsz"]
         self.task = self.recipe["task"]
         if self.task == "classify":
-            self.transform = classify_transforms(self.image_size)
+            self.transform = classification_transform(self.image_size)
         else:
-            from ultralytics.data.converter import coco80_to_coco91_class
-
-            self.category_ids = coco80_to_coco91_class()
-            self.transform = LetterBox(
-                (self.image_size, self.image_size), auto=True, stride=32
-            )
-            self.square_transform = LetterBox(
-                (self.image_size, self.image_size), auto=False, stride=32
-            )
+            unused = {12, 26, 29, 30, 45, 66, 68, 69, 71, 83}
+            self.category_ids = [index for index in range(1, 91) if index not in unused]
 
     def export_class_id(self, label):
         return self.category_ids[int(label)]
@@ -43,16 +81,14 @@ class YOLO26Inference(BaseInference):
     def fetch(self, filenames):
         tensors = []
         originals = [Image.open(filename).convert("RGB") for filename in filenames]
-        transform = self.transform
-        if self.task == "detect" and len({image.size for image in originals}) > 1:
-            transform = self.square_transform
+        rectangular = len({image.size for image in originals}) == 1
         for image in originals:
             if self.task == "classify":
                 tensor = self.transform(image)
             else:
                 # Official preprocessing starts with BGR and flips before transfer.
                 bgr = np.asarray(image)[:, :, ::-1]
-                transformed = transform(image=bgr)
+                transformed = letterbox(bgr, self.image_size, rectangular)
                 tensor = torch.from_numpy(
                     np.ascontiguousarray(transformed[:, :, ::-1].transpose(2, 0, 1))
                 )
@@ -64,24 +100,19 @@ class YOLO26Inference(BaseInference):
         }
 
     def map_back(self, output):
-        from ultralytics.utils import nms, ops
-
-        network = official_model(self.detector).network
         confidence = self.recipe.get("conf")
-        predictions = nms.non_max_suppression(
+        predictions = filter_detections(
             output["official_predictions"],
-            conf_thres=0.25 if confidence is None else confidence,
-            iou_thres=self.recipe["iou"],
-            max_det=self.recipe["max_det"],
-            end2end=network.end2end,
+            0.25 if confidence is None else confidence,
+            self.recipe["max_det"],
         )
         results = []
         for prediction, image, filename in zip(
             predictions, output["origin_image"], output["filenames"]
         ):
             width, height = image.size
-            prediction[:, :4] = ops.scale_boxes(
-                output["img"].shape[2:], prediction[:, :4], (height, width)
+            prediction[:, :4] = scale_boxes(
+                prediction[:, :4], output["img"].shape[2:], image.size
             )
             results.append(
                 {
