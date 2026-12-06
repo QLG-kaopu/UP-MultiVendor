@@ -7,61 +7,27 @@ from torch import nn
 
 from up.utils.general.registry_factory import MODULE_ZOO_REGISTRY
 
-from ..utils.source_helper import load_source
+from ..official.builder import build_model
+from ..official.misc import NestedTensor
 
 
 @MODULE_ZOO_REGISTRY.register("official_detr")
 class OfficialDetr(nn.Module):
     """DETR with the original COCO category IDs and auxiliary decoder losses."""
 
-    def __init__(self, source, package_sha256, model_args, checkpoint_classes=None):
+    def __init__(
+        self, source=None, package_sha256=None, model_args=None, checkpoint_classes=None
+    ):
+        # Accept the source keys in older YAMLs and checkpoints.
         super().__init__()
-        official = load_source(source, package_sha256)
         args = Namespace(**model_args)
-        if checkpoint_classes is None:
-            self.detector, self.criterion, self.postprocessors = official.build_model(
-                args
-            )
-        else:
-            from models.backbone import BackboneBase, FrozenBatchNorm2d, Joiner
-            from models.detr import DETR, PostProcess, SetCriterion
-            from models.position_encoding import build_position_encoding
-            from models.transformer import build_transformer
-            from torchvision import models
-
-            if args.masks:
-                raise ValueError(
-                    "Checkpoint-only DETR inference supports box detection"
-                )
-            body = getattr(models, args.backbone)(
-                weights=None,
-                norm_layer=FrozenBatchNorm2d,
-                replace_stride_with_dilation=[False, False, args.dilation],
-            )
-            channels = body.fc.in_features
-            backbone = Joiner(
-                BackboneBase(body, False, channels, False),
-                build_position_encoding(args),
-            )
-            backbone.num_channels = channels
-            self.detector = DETR(
-                backbone,
-                build_transformer(args),
-                checkpoint_classes,
-                args.num_queries,
-                args.aux_loss,
-            )
-            # UP checkpoints also contain the criterion's no-object class buffer.
-            self.criterion = SetCriterion(
-                checkpoint_classes, None, {}, args.eos_coef, []
-            )
-            self.postprocessors = {"bbox": PostProcess()}
+        self.detector, self.criterion, self.postprocessors = build_model(
+            args, checkpoint_classes=checkpoint_classes
+        )
         self.deploy = False
 
     def forward(self, batch):
         if self.deploy:
-            from util.misc import NestedTensor
-
             image = batch["image"]
             samples = NestedTensor(
                 image,

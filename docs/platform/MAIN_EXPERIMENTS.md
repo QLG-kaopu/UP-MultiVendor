@@ -135,13 +135,12 @@ hf download ILSVRC/imagenet-1k --repo-type dataset --revision 49e2ee26f3810fb5a7
 python "$UP_ROOT/scripts/prepare_imagenet.py" "$BENCH/downloads/ilsvrc/data" "$IMAGENET_ROOT"
 ```
 
-### DETR 和 YOLO26 的模型源码
+### YOLO26 的模型源码
 
 训练和推理都要指定所选模型的源码目录。按一行设置 `REPO`、`REV` 和 `SRC`。
 
 | 模型 | Shell 变量 |
 | --- | --- |
-| DETR R50 | `REPO=facebookresearch/detr REV=29901c51d7fe8712168b8d0d64351170bc0f83e0` · `export DETR_SOURCE="$BENCH/src/detr"; SRC="$DETR_SOURCE"` |
 | YOLO26s 检测 | `REPO=ultralytics/ultralytics REV=557e95b99c24c5b0d4eb5973d5d54a20a799566a` · `export YOLO26_DETECT_SOURCE="$BENCH/src/yolo26-det"; SRC="$YOLO26_DETECT_SOURCE"` |
 | YOLO26s 分类 | `REPO=ultralytics/ultralytics REV=f2d3aed634a5b0e4828024718d4a61ab2f83fb19` · `export YOLO26_CLASSIFY_SOURCE="$BENCH/src/yolo26-cls"; SRC="$YOLO26_CLASSIFY_SOURCE"` |
 
@@ -153,7 +152,7 @@ git -C "$SRC" fetch --depth 1 "https://github.com/$REPO.git" "$REV" &&
   git -C "$SRC" checkout --detach FETCH_HEAD
 ```
 
-**DETR R50** 训练使用 TorchVision 的 ImageNet-1K V1 骨干初始化。首次运行前可将权重写入 Torch 缓存。
+**DETR R50** 直接使用仓库内的插件。训练使用 TorchVision 的 ImageNet-1K V1 骨干初始化。首次运行前可将权重写入 Torch 缓存。
 
 ```bash
 export TORCH_HOME="$BENCH/torch"

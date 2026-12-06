@@ -1,8 +1,7 @@
 # Shared by the benchmark and image inference entry points before changing directory.
-DETR_SOURCE=$(realpath -m "${DETR_SOURCE:-$work/src/detr}")
 YOLO26_DETECT_SOURCE=$(realpath -m "${YOLO26_DETECT_SOURCE:-$work/src/yolo26-det}")
 YOLO26_CLASSIFY_SOURCE=$(realpath -m "${YOLO26_CLASSIFY_SOURCE:-$work/src/yolo26-cls}")
-export DETR_SOURCE YOLO26_DETECT_SOURCE YOLO26_CLASSIFY_SOURCE
+export YOLO26_DETECT_SOURCE YOLO26_CLASSIFY_SOURCE
 
 unpack_source() (
   local repo=$1 rev=$2 digest=$3 dir=$4

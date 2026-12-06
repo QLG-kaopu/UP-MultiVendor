@@ -1,7 +1,5 @@
 """DETR image preprocessing/output conversion for UP's common inference command."""
 
-from importlib import import_module
-
 import numpy as np
 import torch
 from PIL import Image
@@ -9,7 +7,8 @@ from PIL import Image
 from up.apis.inference import BaseInference
 from up.utils.general.registry_factory import INFERENCER_REGISTRY
 
-from .source_helper import load_source
+from ..official.data.coco import make_coco_transforms
+from ..official.misc import nested_tensor_from_tensor_list
 
 
 @INFERENCER_REGISTRY.register("official_detr")
@@ -24,10 +23,8 @@ class DetrInference(BaseInference):
         )
 
     def build_data(self):
-        source = self.config["official"]
-        load_source(source["source"], source["package_sha256"])
-        self.transform = import_module("datasets.coco").make_coco_transforms("val")
-        self.nested = import_module("util.misc").nested_tensor_from_tensor_list
+        self.transform = make_coco_transforms("val")
+        self.nested = nested_tensor_from_tensor_list
         self.color_mode = "RGB"
 
     def fetch(self, filenames):

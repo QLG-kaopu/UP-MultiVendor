@@ -1,6 +1,5 @@
 """Official COCO dataset/sampler under UP data and evaluation interfaces."""
 
-import importlib
 from argparse import Namespace
 
 import torch
@@ -16,7 +15,9 @@ from up.utils.env.dist_helper import env
 from up.utils.general.registry_factory import DATA_BUILDER_REGISTY
 
 from ..models.detr import OfficialDetr
-from ..utils.source_helper import load_source
+from ..official.data.coco import build as build_coco
+from ..official.data.coco_eval import CocoEvaluator
+from ..official.misc import collate_fn
 
 
 class DetrDataset(torch.utils.data.Dataset):
@@ -31,8 +32,6 @@ class DetrDataset(torch.utils.data.Dataset):
         return self.official[index]
 
     def begin_evaluation(self, model, device, amp, output_dir):
-        from datasets.coco_eval import CocoEvaluator
-
         (detector,) = (
             module for module in model.modules() if isinstance(module, OfficialDetr)
         )
@@ -101,12 +100,9 @@ class DetrDataBuilder:
 
     def build_dataloader(self):
         config = self.config
-        load_source(config["source"], config["package_sha256"])
-        datasets = importlib.import_module("datasets")
-        misc = importlib.import_module("util.misc")
         training = self.phase == "train"
         dataset = DetrDataset(
-            datasets.build_dataset(
+            build_coco(
                 image_set="train" if training else "val",
                 args=Namespace(**config["args"]),
             )
@@ -120,7 +116,7 @@ class DetrDataBuilder:
             batch_size=config[self.phase]["batch_size"],
             sampler=sampler,
             drop_last=training,
-            collate_fn=misc.collate_fn,
+            collate_fn=collate_fn,
             num_workers=config["num_workers"],
         )
         return DetrLoader(loader)
