@@ -72,28 +72,28 @@ cd "$RUN"
 **目标检测示例**　下载 COCO 数据集，放到 `/datasets/coco`。YOLOX-S 的配置通过当前目录下的 `coco/` 读取数据。[COCO 下载页](https://cocodataset.org/#download)
 
 ```bash
-CONFIG="$UP_ROOT/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml"
+CONFIG="$UP_ROOT/configs/det/yolox/yolox_small.yaml"
 ln -s /datasets/coco "$RUN/coco"
 IMAGES=/datasets/coco/val2017
 ANNOTATIONS=/datasets/coco/annotations/instances_val2017.json
 EVALUATOR=coco
 ```
 
-**图像分类示例**　将 ImageNet-1K 放到 `/datasets/imagenet`。ResNet50 的配置读取 `train/`、`val/` 和 `meta/` 下的训练、验证列表。[数据准备步骤](MAIN_EXPERIMENTS.md#imagenet-1k)
+**图像分类示例**　将 ImageNet-1K 放到 `/datasets/imagenet`。ResNet50 的配置读取 `train/`、`val/` 和 `meta/` 下的训练、验证列表。每行标注为相对图片路径和类别编号。
 
 ```bash
-CONFIG="$UP_ROOT/configs/benchmarks/reference_aligned/resnet50_fair_native.yaml"
-export UP_IMAGENET_ROOT=/datasets/imagenet UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
-IMAGES="$UP_IMAGENET_ROOT/val"
-ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
+CONFIG="$UP_ROOT/configs/cls/resnet/res50.yaml"
+ln -s /datasets/imagenet "$RUN/images"
+IMAGES=/datasets/imagenet/val
+ANNOTATIONS=/datasets/imagenet/meta/val.txt
 EVALUATOR=imagenet
 ```
 
-使用自己的数据集时，在任务 YAML 中配置读取方式、训练与验证路径、类别数及类别映射。将 `CONFIG` 指向这份 YAML，`IMAGES` 指向验证图片目录，`ANNOTATIONS` 指向与评测器匹配的标注。`python -m up eval --help` 可以查看已注册的评测器。DETR、YOLO26 等模型的源码和初始权重按各自配方准备。[模型准备步骤](MAIN_EXPERIMENTS.md#3-按所选模型准备输入) · [自定义评测器](../FRAMEWORK.md#离线评分)
+使用自己的数据集时，在任务 YAML 中配置读取方式、训练与验证路径、类别数及类别映射。将 `CONFIG` 指向这份 YAML，`IMAGES` 指向验证图片目录，`ANNOTATIONS` 指向与评测器匹配的标注。`python -m up eval --help` 可以查看已注册的评测器。[自定义评测器](../FRAMEWORK.md#离线评分)
 
 ## 5. 训练
 
-`NG` 为训练卡数，以上两份实验配置均使用四卡。每卡 batch、轮数和学习率取自所选 YAML。
+`NG` 为训练卡数，此处以四卡为例。每卡 batch、轮数和学习率取自所选 YAML。
 
 ```bash
 NG=4

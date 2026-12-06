@@ -1,3 +1,0 @@
-# ImageNet-1K download CLI and Parquet reader for the two classification tasks.
-huggingface_hub>=1,<2
-pyarrow>=16,<24

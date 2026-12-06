@@ -24,7 +24,7 @@ UP 用 YAML 描述任务。`dataset` 选择数据集、变换和采样方式，`
 | 位置 | 输入与输出 |
 | --- | --- |
 | 本仓库 `tests/` | 用小模型和样例数据检查平台选择、权重加载、推理和评测接口。比如 `test_prediction_boundaries.py` 检查单图预测可以独立调用，以及验证结束后模型能恢复先前状态。[接口测试](../tests/test_prediction_boundaries.py) · [平台注册测试](../tests/test_adapter_configuration.py) |
-| 独立仓库 `up-model-verify` | 主实验脚本的 `prepare` 会下载固定版本的验证工具。四卡前十轮计时由其中的 `run.py` 启动，生成 `efficiency.json`。在 NVIDIA 上完成 YOLO26 检测精度实验后，脚本用其中的 `verification/score_coco.py` 对训练验证输出再算一次 AP。常规 checkpoint 推理和离线评分直接运行主仓的 `up inference` 和 `up eval`。[实验入口](../scripts/main_experiment.sh) · [验证工具固定版本](https://github.com/jingfengou/up-model-verify/tree/b056c2a01f0a9a0be87eb46b01dac16a5f6c9e2c) |
+| 独立仓库 `up-model-verify` | 维护四个模型的训练配方、精度和计时工具。实验仓库通过 Git 子模块固定 UP 版本，调用通用训练、推理与评分接口。[实验配置与结果](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md) |
 
 ## 分层接口
 
@@ -44,7 +44,7 @@ UP 用 YAML 描述任务。`dataset` 选择数据集、变换和采样方式，`
 
 ## 图像推理
 
-`python -m up inference` 调用 `load_yaml(..., for_inference=True)`。主实验 YAML 的 `inference` 段复用模型和验证预处理，只展开这一段引用的环境变量。其他配方可继续使用原有的整份配置。
+`python -m up inference` 调用 `load_yaml(..., for_inference=True)`。任务 YAML 可用 `inference` 段复用模型和验证预处理，推理时只展开这一段引用的环境变量。其他配方可继续使用原有的整份配置。
 
 | 输入 | 调用方式 | 返回 |
 | --- | --- | --- |
@@ -84,4 +84,4 @@ python tools/predict_image.py "$PACKAGE" "$IMAGE" --device cpu
 | `score_coco(predictions, annotations)` | `detections` 含原图像素 `bbox=[x,y,w,h]`、`score`、`class_id`。`class_id_space` 标明 COCO 类别 ID 或 UP 从 1 开始的前景索引。 | COCO instances JSON，返回 `bbox.AP` 等指标（0–1）。 |
 | `score_imagenet(predictions, annotations)` | `topk_idx` 是按分数降序排列的五个类别索引。 | `val.txt` 每行包含相对路径和类别索引，返回 `top1`、`top5`（百分比）。 |
 
-[评分实现](../up/apis/evaluation.py) · [命令示例](platform/MAIN_EXPERIMENTS.md#4-训练推理与评分)
+[评分实现](../up/apis/evaluation.py) · [命令示例](../README.md#批量推理与评分)

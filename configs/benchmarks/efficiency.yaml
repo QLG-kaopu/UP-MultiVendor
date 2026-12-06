@@ -1,3 +1,0 @@
-experiment: efficiency
-gpus: 4
-epochs: 10

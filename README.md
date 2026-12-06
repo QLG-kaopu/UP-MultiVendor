@@ -16,7 +16,7 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 | YOLO26s 分类 | ImageNet-1K Top-1 | 75.232%（A100） | 75.172%（−0.080%） | 55.0% |
 | DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 76.4% |
 
-[主实验结果与复现](docs/platform/MAIN_EXPERIMENTS.md)
+[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
 
 ## Quickstart
 
@@ -61,33 +61,33 @@ UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --n
 
 ### 选择任务和数据集
 
-下面两份训练配置都使用四张卡。
+在仓库根目录选择一份 YAML。以下示例使用四卡，数据目录可换成实际路径。
 
 ```bash
 NG=4
-UP_ROOT="$PWD"; BENCH="$UP_ROOT/../up-bench"
-mkdir -p "$BENCH/runs"
-RUN=$(mktemp -d "$BENCH/runs/run.XXXXXX")
+UP_ROOT="$PWD"
+DATA_DIR="$UP_ROOT/../data"
+mkdir -p "$UP_ROOT/../runs"
+RUN=$(mktemp -d "$UP_ROOT/../runs/run.XXXXXX")
 ```
 
-选一组任务配置，也可以使用自己的 YAML。[更多模型与数据准备](docs/platform/MAIN_EXPERIMENTS.md#3-按所选模型准备输入)
-
-**目标检测 · YOLOX-S · [COCO 2017](https://cocodataset.org/#download)**
+**目标检测 · YOLOX-S**　下载 COCO 数据集到 `data/coco/`。[COCO 下载页](https://cocodataset.org/#download)
 
 ```bash
-CONFIG="$UP_ROOT/configs/benchmarks/three_vendor/yolox_s_megvii_aligned.yaml"
-DATA_ROOT="$BENCH/data/coco"
-ln -s "$DATA_ROOT" "$RUN/coco"
-IMAGES="$DATA_ROOT/val2017"; ANNOTATIONS="$DATA_ROOT/annotations/instances_val2017.json"
+CONFIG="$UP_ROOT/configs/det/yolox/yolox_small.yaml"
+ln -s "$DATA_DIR/coco" "$RUN/coco"
+IMAGES="$DATA_DIR/coco/val2017"
+ANNOTATIONS="$DATA_DIR/coco/annotations/instances_val2017.json"
 EVALUATOR=coco
 ```
 
-**图像分类 · ResNet50 · [ImageNet-1K](https://huggingface.co/datasets/ILSVRC/imagenet-1k)**
+**图像分类 · ResNet50**　将 ImageNet-1K 放到 `data/imagenet/`。配置读取 `train/`、`val/` 和 `meta/{train,val}.txt`，每行标注为相对图片路径和类别编号。
 
 ```bash
-CONFIG="$UP_ROOT/configs/benchmarks/reference_aligned/resnet50_fair_native.yaml"
-export UP_IMAGENET_ROOT="$BENCH/data/imagenet" UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
-IMAGES="$UP_IMAGENET_ROOT/val"; ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
+CONFIG="$UP_ROOT/configs/cls/resnet/res50.yaml"
+ln -s "$DATA_DIR/imagenet" "$RUN/images"
+IMAGES="$DATA_DIR/imagenet/val"
+ANNOTATIONS="$DATA_DIR/imagenet/meta/val.txt"
 EVALUATOR=imagenet
 ```
 
