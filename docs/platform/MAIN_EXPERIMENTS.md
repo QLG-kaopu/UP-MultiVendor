@@ -135,33 +135,27 @@ hf download ILSVRC/imagenet-1k --repo-type dataset --revision 49e2ee26f3810fb5a7
 python "$UP_ROOT/scripts/prepare_imagenet.py" "$BENCH/downloads/ilsvrc/data" "$IMAGENET_ROOT"
 ```
 
-### YOLO26 的模型源码
+### DETR R50 骨干权重
 
-训练和推理都要指定所选模型的源码目录。按一行设置 `REPO`、`REV` 和 `SRC`。
-
-| 模型 | Shell 变量 |
-| --- | --- |
-| YOLO26s 检测 | `REPO=ultralytics/ultralytics REV=557e95b99c24c5b0d4eb5973d5d54a20a799566a` · `export YOLO26_DETECT_SOURCE="$BENCH/src/yolo26-det"; SRC="$YOLO26_DETECT_SOURCE"` |
-| YOLO26s 分类 | `REPO=ultralytics/ultralytics REV=f2d3aed634a5b0e4828024718d4a61ab2f83fb19` · `export YOLO26_CLASSIFY_SOURCE="$BENCH/src/yolo26-cls"; SRC="$YOLO26_CLASSIFY_SOURCE"` |
-
-首次获取源码时执行以下命令。离线训练机可直接复制同一提交的源码树到 `SRC`。UP 在构建模型时按训练 YAML 校验源码内容。
-
-```bash
-git init -q "$SRC"
-git -C "$SRC" fetch --depth 1 "https://github.com/$REPO.git" "$REV" &&
-  git -C "$SRC" checkout --detach FETCH_HEAD
-```
-
-**DETR R50** 直接使用仓库内的插件。训练使用 TorchVision 的 ImageNet-1K V1 骨干初始化。首次运行前可将权重写入 Torch 缓存。
+训练使用 TorchVision 的 ImageNet-1K V1 骨干初始化。首次运行前可将权重写入 Torch 缓存。
 
 ```bash
 export TORCH_HOME="$BENCH/torch"
 python -c 'from torchvision.models import ResNet50_Weights as W; W.IMAGENET1K_V1.get_state_dict(progress=True, check_hash=True)'
 ```
 
-**两项 YOLO26** 安装所选版本的 Ultralytics。训练启动时用当前模型检查混合精度。YOLO26s 分类还需设置 `CUBLAS_WORKSPACE_CONFIG=:4096:8` 并导出该变量。
+### YOLO26s 检测训练依赖
+
+YOLO26s 检测训练使用固定版本的 Ultralytics 读取 Objects365v1 初始权重、增强数据和计算训练期间的验证指标。YOLO26s 分类训练和两项任务的独立推理使用仓内插件。
 
 ```bash
+REPO=ultralytics/ultralytics
+REV=557e95b99c24c5b0d4eb5973d5d54a20a799566a
+export YOLO26_DETECT_SOURCE="$BENCH/src/yolo26-det"
+SRC="$YOLO26_DETECT_SOURCE"
+git init -q "$SRC"
+git -C "$SRC" fetch --depth 1 "https://github.com/$REPO.git" "$REV" &&
+  git -C "$SRC" checkout --detach FETCH_HEAD
 python -c 'from importlib.metadata import version; print("torch=="+version("torch")); print("torchvision=="+version("torchvision"))' > "$VIRTUAL_ENV/vendor-torch.txt"
 python -m pip install -c "$VIRTUAL_ENV/vendor-torch.txt" -r "$UP_ROOT/requirements/runtime.txt" -r "$UP_ROOT/requirements/yolo26.txt" -e "$SRC"
 export YOLO_AUTOINSTALL=false YOLO_CONFIG_DIR="$RUN/yolo-settings"

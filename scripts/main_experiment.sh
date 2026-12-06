@@ -76,8 +76,6 @@ prepare_model_source() {
   case "$task" in
     yolo26-det) unpack_source ultralytics/ultralytics 557e95b99c24c5b0d4eb5973d5d54a20a799566a \
       b97742d2fbf59e188bc896dc46ed21178958635dba83497f0cef11b9df4c6f2e "$YOLO26_DETECT_SOURCE" ;;
-    yolo26-cls) unpack_source ultralytics/ultralytics f2d3aed634a5b0e4828024718d4a61ab2f83fb19 \
-      a2aa6fec20f365ce15d9807fa00efb8b3b7a501c8b14ffedb19098eadbd38287 "$YOLO26_CLASSIFY_SOURCE" ;;
   esac
 }
 
@@ -88,11 +86,9 @@ prepare_sources() {
 }
 
 install_model_deps() {
-  if [[ $task == yolo26-* ]]; then
-    local src=$YOLO26_DETECT_SOURCE
-    if [[ $task == yolo26-cls ]]; then src=$YOLO26_CLASSIFY_SOURCE; fi
+  if [[ $task == yolo26-det ]]; then
     python -m pip install -c "$VIRTUAL_ENV/vendor-torch.txt" -r "$up/requirements/runtime.txt" \
-      -r "$up/requirements/yolo26.txt" -e "$src"
+      -r "$up/requirements/yolo26.txt" -e "$YOLO26_DETECT_SOURCE"
   fi
 }
 
@@ -146,7 +142,7 @@ case "$PLATFORM" in
 esac
 case "$action" in
   install) install_env; exit ;;
-  prepare-inference) exec 9>"$work/.prepare.lock"; flock 9; prepare_model_source; install_model_deps; exit ;;
+  prepare-inference) exit ;;
   prepare) exec 9>"$work/.prepare.lock"; flock 9; prepare; exit ;;
   run) ;;
   evaluate) best=$(realpath "$checkpoint"); test -s "$best" ;;

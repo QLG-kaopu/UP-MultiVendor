@@ -236,12 +236,11 @@ net:
 inference:
   runtime: *runtime
   num_classes: *classes
-  official: *official
   dataset:
     recipe: &prediction_recipe {<<: *recipe, data: null}
   net:
   - <<: *module
-    kwargs: {<<: *model, recipe: *prediction_recipe, pretrained: null, from_checkpoint: true}
+    kwargs: {<<: *model, source: null, package_sha256: null, recipe: *prediction_recipe, pretrained: null, from_checkpoint: true}
 trainer:
   max_epoch: *epochs
   test_freq: 1
