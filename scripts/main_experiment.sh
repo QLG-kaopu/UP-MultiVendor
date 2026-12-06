@@ -101,9 +101,6 @@ prepare() {
   prepare_sources
   local assets=https://github.com/ultralytics/assets/releases/download
   install_model_deps
-  if [[ $task == yolo26-* ]]; then
-    download "$assets/v8.3.0/yolo11n.pt" "$work/weights/yolo11n.pt"
-  fi
   if [[ $task == resnet50 || $task == yolo26-cls ]]; then
     hf download ILSVRC/imagenet-1k --repo-type dataset --revision 49e2ee26f3810fb5a7536bbf732a7b07389a47b5 \
       --include 'data/train-*.parquet' --include 'data/validation-*.parquet' --local-dir "$work/downloads/ilsvrc"
@@ -161,7 +158,6 @@ echo "Run directory: $run"
 cd "$run"
 export UP_FAIR_OUTPUT_ROOT="$run/outputs" YOLO_CONFIG_DIR="$run/yolo-settings"
 if [[ $task == yolox-s ]]; then ln -s "$COCO_ROOT" coco; fi
-if [[ $task == yolo26-* ]]; then ln -s "$work/weights/yolo11n.pt" .; fi
 if [[ $task == yolo26-cls ]]; then export CUBLAS_WORKSPACE_CONFIG=:4096:8; fi
 git -c safe.directory="$up" -C "$up" rev-parse HEAD > up-commit.txt
 python -m pip freeze > environment.txt

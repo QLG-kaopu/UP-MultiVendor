@@ -5,9 +5,11 @@ import random
 import torch
 from torch import nn
 
+from up.runtime import get_runtime
 from up.utils.general.registry_factory import MODULE_ZOO_REGISTRY
 
 from ..utils.source_helper import load_source, sha256
+from .loss import build_detection_loss
 
 
 @MODULE_ZOO_REGISTRY.register("official_yolo26")
@@ -82,16 +84,57 @@ class YOLO26ForUP(nn.Module):
         self.network.nc = classes
         self.deploy = False
 
+    @torch.no_grad()
     def check_amp(self):
-        """Run the pinned official AMP guard without changing global callbacks."""
-        from ultralytics.utils import callbacks
-        from ultralytics.utils.checks import check_amp
+        """Check the recipe model with the selected runtime's autocast."""
+        amp = get_runtime().amp
+        device = next(self.network.parameters()).device
+        size = 256 if self.task == "detect" else int(self.options.imgsz)
+        image = torch.linspace(0, 1, 3 * size * size, dtype=torch.float32)
+        image = image.reshape(1, 3, size, size).to(device)
+        training_states = [
+            (module, module.training) for module in self.network.modules()
+        ]
 
-        previous = callbacks.default_callbacks.copy()
+        def prediction_tensors(output):
+            if self.task == "classify":
+                return ((output[1], 0.02),)
+            # Box distances are expressed in feature-grid cells. Measure class
+            # error in probability space, where scores are used by the head.
+            return tuple(
+                pair
+                for branch in ("one2many", "one2one")
+                for pair in (
+                    (output[1][branch]["boxes"], 0.25),
+                    (output[1][branch]["scores"].sigmoid(), 0.02),
+                )
+            )
+
+        self.network.eval()
         try:
-            return check_amp(self.network)
+            with amp.autocast(enabled=False):
+                reference = prediction_tensors(self.network(image))
+            with amp.autocast(enabled=True):
+                mixed = prediction_tensors(self.network(image))
+            if not any(tensor.dtype == torch.float16 for tensor, _ in mixed):
+                raise RuntimeError("YOLO26 AMP check did not produce FP16 output")
+            for (expected, atol), (actual, _) in zip(reference, mixed, strict=True):
+                torch.testing.assert_close(
+                    actual.float(), expected.float(), rtol=0.02, atol=atol
+                )
         finally:
-            callbacks.default_callbacks = previous
+            for module, training in training_states:
+                module.training = training
+        return True
+
+    def prepare_criterion(self):
+        network = self.network
+        if getattr(network, "criterion", None) is None:
+            network.criterion = (
+                build_detection_loss(network)
+                if self.task == "detect"
+                else network.init_criterion()
+            )
 
     def forward(self, batch):
         if self.deploy:
@@ -120,6 +163,7 @@ class YOLO26ForUP(nn.Module):
         elif not self.training:
             batch["img"] = batch["img"].to(dtype=next(self.network.parameters()).dtype)
         if self.training:
+            self.prepare_criterion()
             total, components = self.network(batch)
             return {"model.loss": total.sum(), "metrics": components.detach()}
         return {"official_predictions": self.network(batch["img"])}
@@ -135,8 +179,7 @@ class YOLO26ForUP(nn.Module):
 
     def load_training_state(self, state):
         if state:
-            if not hasattr(self.network, "criterion"):
-                self.network.criterion = self.network.init_criterion()
+            self.prepare_criterion()
             for key, value in state.items():
                 setattr(self.network.criterion, key, value)
 

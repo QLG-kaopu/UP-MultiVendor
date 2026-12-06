@@ -159,13 +159,12 @@ export TORCH_HOME="$BENCH/torch"
 python -c 'from torchvision.models import ResNet50_Weights as W; W.IMAGENET1K_V1.get_state_dict(progress=True, check_hash=True)'
 ```
 
-**两项 YOLO26** 安装所选版本的 Ultralytics。训练时，其 AMP 检查从当前目录读取 `yolo11n.pt`。YOLO26s 分类还需设置 `CUBLAS_WORKSPACE_CONFIG=:4096:8` 并导出该变量。
+**两项 YOLO26** 安装所选版本的 Ultralytics。训练启动时用当前模型检查混合精度。YOLO26s 分类还需设置 `CUBLAS_WORKSPACE_CONFIG=:4096:8` 并导出该变量。
 
 ```bash
 python -c 'from importlib.metadata import version; print("torch=="+version("torch")); print("torchvision=="+version("torchvision"))' > "$VIRTUAL_ENV/vendor-torch.txt"
 python -m pip install -c "$VIRTUAL_ENV/vendor-torch.txt" -r "$UP_ROOT/requirements/runtime.txt" -r "$UP_ROOT/requirements/yolo26.txt" -e "$SRC"
 export YOLO_AUTOINSTALL=false YOLO_CONFIG_DIR="$RUN/yolo-settings"
-curl -fL --retry 3 https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt -o "$RUN/yolo11n.pt"
 ```
 
 **YOLO26s 检测** 还需 YOLO 格式的标签、标注列表、数据 YAML 和 Objects365v1 初始权重。在可写的 COCO 数据目录准备这些文件。已有这些文件时，直接导出 `COCO_YOLO_YAML` 和 `OBJECTS365_WEIGHTS` 指向实际路径。

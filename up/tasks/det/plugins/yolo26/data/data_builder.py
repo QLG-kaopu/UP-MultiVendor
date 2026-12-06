@@ -54,12 +54,11 @@ class YOLO26Dataset:
         self.original_dtype = next(self.model.parameters()).dtype
         self.loss_components = None
         self.model.half() if options.half else self.model.float()
+        adapter.prepare_criterion()
 
     def update_metrics(self, output):
         validator = self.validator
         raw = output["official_predictions"]
-        if getattr(self.model, "criterion", None) is None:
-            self.model.criterion = self.model.init_criterion()
         # Official train-time validation computes criterion as well as predictions.
         # Keep this per-batch work even though it does not update the optimizer.
         components = self.model.loss(output, raw)[1].detach()
