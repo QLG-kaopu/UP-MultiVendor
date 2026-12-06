@@ -99,10 +99,19 @@ class BaseRunner(object):
             ]
             if len(checks) != 1:
                 raise ValueError("amp_check requires exactly one model AMP check")
-            checked = checks[0]() if env.is_master() else False
-            flag = torch.tensor(int(checked), device=self.device, dtype=torch.int32)
+            amp_error = None
+            checked = 0
+            if env.is_master():
+                try:
+                    checked = int(checks[0]())
+                except Exception as error:
+                    amp_error = error
+                    checked = -1
+            flag = torch.tensor(checked, device=self.device, dtype=torch.int32)
             if env.distributed:
                 torch.distributed.broadcast(flag, src=0)
+            if flag.item() < 0:
+                raise RuntimeError("Model AMP check failed on rank 0") from amp_error
             enabled = bool(flag.item())
         if enabled:
             if self.backend == "dist":
