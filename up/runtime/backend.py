@@ -161,6 +161,27 @@ class RuntimeBackend:
             # Torch. A recipe that disables TF32 must apply to both paths.
             torch.backends.cuda.matmul.allow_tf32 = options["allow_tf32"]
 
+    def dnn_state(self):
+        """Report the numerical policy exposed by this backend."""
+        if self.device_type != "cuda":
+            return {}
+        return {
+            "benchmark": torch.backends.cudnn.benchmark,
+            "deterministic": torch.backends.cudnn.deterministic,
+            "cudnn_tf32": torch.backends.cudnn.allow_tf32,
+            "matmul_tf32": torch.backends.cuda.matmul.allow_tf32,
+        }
+
+    def configure_determinism(self, enabled):
+        """Set the algorithm and device-library policies for deterministic training."""
+        torch.use_deterministic_algorithms(enabled, warn_only=enabled)
+        if self.device_type == "cuda":
+            self.configure_dnn({"deterministic": enabled})
+            if enabled:
+                os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+            else:
+                os.environ.pop("CUBLAS_WORKSPACE_CONFIG", None)
+
 
 def register_backend(
     platform,

@@ -131,10 +131,7 @@ class RecipeAudit(Hook):
             "amp_enabled": runner.fp16,
             "scaler": runner.scaler.state_dict() if runner.fp16 else None,
             "dnn": {
-                "benchmark": torch.backends.cudnn.benchmark,
-                "deterministic": torch.backends.cudnn.deterministic,
-                "cudnn_tf32": torch.backends.cudnn.allow_tf32,
-                "matmul_tf32": torch.backends.cuda.matmul.allow_tf32,
+                **runner.runtime.dnn_state(),
                 "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
                 "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
             },
