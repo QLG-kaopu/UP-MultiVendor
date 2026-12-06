@@ -64,6 +64,10 @@ class RuntimeBackend:
         self._bound = True
         return self.module.amp
 
+    @property
+    def dataloader_pin_memory(self):
+        return self.module.is_available()
+
     def set_device(self, local_rank):
         """按 local_rank 绑定可见设备。设备不可用或编号越界时抛出异常。"""
         if not self.module.is_available():

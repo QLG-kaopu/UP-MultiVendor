@@ -261,7 +261,7 @@ class RandomErasing(TorchAugmentation):
         return data
 
     def _get_pixels(
-        self, per_pixel, rand_color, patch_size, dtype=torch.float32, device="cuda"
+        self, per_pixel, rand_color, patch_size, dtype=torch.float32, device="cpu"
     ):
         if per_pixel:
             return torch.empty(patch_size, dtype=dtype, device=device).normal_()

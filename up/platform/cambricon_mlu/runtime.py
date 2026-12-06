@@ -10,6 +10,10 @@ from up.runtime.backend import RuntimeBackend
 class Backend(RuntimeBackend):
     """Use torch_mlu for device management and CNCL for collectives."""
 
+    @property
+    def dataloader_pin_memory(self):
+        return False
+
     def configure_dnn(self, options=None, legacy_nocudnn=None):
         """Apply the supported CNNL and MLU matmul policies."""
         options = dict(options or {})
