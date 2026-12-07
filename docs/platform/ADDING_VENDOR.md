@@ -55,7 +55,7 @@ UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --n
 | `module` | 默认取 `torch.<device_type>`。若 SDK 签名不同，在 `Backend.__init__` 调用 `super().__init__(platform, purpose=purpose)` 后，将 `self.module` 设为提供下表接口的适配器。 |
 | `memory_available(device, needed_memory, reserve_bytes=0.5 * 1024**3)` | 返回 `bool`。按字节判断 `needed_memory < 总显存 − 已分配显存 − 预留量`。 |
 | `amp` | 提供 `autocast(enabled=...)` 和 `GradScaler(enabled=...)`。scaler 需支持 `scale`、`unscale_`、`step`、`update`、`get_scale`、`state_dict`、`load_state_dict`，保留溢出跳步和状态恢复。 |
-| `configure_dnn(options=None, legacy_nocudnn=None)` | 将配方请求的 `enabled`、`benchmark`、`deterministic`、`allow_tf32` 映射到厂商计算库。TF32 涵盖卷积和矩阵乘，遇到不支持的显式选项时报错。 |
+| `configure_dnn(options=None, legacy_nocudnn=None)` | 将 `enabled`、`benchmark`、`deterministic` 映射到厂商计算库。`allow_tf32` 设置卷积和矩阵乘的共同策略，`conv_allow_tf32` 可单独覆盖卷积。遇到不支持的显式选项时报错。 |
 | `sync_batch_norm(input, weight, bias, mean, variance, eps, momentum, group)` | 在指定进程组同步统计量，更新运行均值和方差。输出与输入同形状、同设备，保留输入及仿射参数的梯度。 |
 
 | `module` 需要提供的函数 | 返回值或行为 |

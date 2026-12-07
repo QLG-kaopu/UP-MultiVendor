@@ -90,6 +90,24 @@ class AdapterConfigurationTest(unittest.TestCase):
             self.assertIsInstance(runtime, DefaultAdapter)
             self.assertIs(backend.get_runtime(), runtime)
 
+    def test_dnn_policy_can_enable_convolution_tf32_without_gemm_tf32(self):
+        runtime = backend.RuntimeBackend("nvidia")
+        with (
+            patch.object(torch.backends.cudnn, "allow_tf32", False),
+            patch.object(torch.backends.cuda.matmul, "allow_tf32", False),
+        ):
+            runtime.configure_dnn(
+                {"allow_tf32": False, "conv_allow_tf32": True}
+            )
+            self.assertTrue(torch.backends.cudnn.allow_tf32)
+            self.assertFalse(torch.backends.cuda.matmul.allow_tf32)
+
+            runtime.configure_dnn(
+                {"allow_tf32": True, "conv_allow_tf32": False}
+            )
+            self.assertFalse(torch.backends.cudnn.allow_tf32)
+            self.assertTrue(torch.backends.cuda.matmul.allow_tf32)
+
     def test_pinned_source_has_priority_without_duplicate_search_paths(self):
         for module, digest, packages in [
             (detr_source, detr_source.package_digest, ["models", "datasets", "util"]),

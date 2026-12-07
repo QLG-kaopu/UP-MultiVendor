@@ -95,7 +95,7 @@ class RuntimeBackend:
     def configure_dnn(self, options=None, legacy_nocudnn=None):
         """应用配方中的 DNN 开关。非 CUDA 设备遇到显式设置时报告不支持。"""
         options = dict(options or {})
-        valid = {"enabled", "benchmark", "deterministic", "allow_tf32"}
+        valid = {"enabled", "benchmark", "deterministic", "allow_tf32", "conv_allow_tf32"}
         if set(options) - valid or any(
             type(value) is not bool for value in options.values()
         ):
@@ -117,6 +117,10 @@ class RuntimeBackend:
                 )
             )
         api = torch.backends.cudnn
+        # The shared flag keeps its legacy meaning. The optional override only affects convolutions.
+        matmul_tf32 = options.get("allow_tf32")
+        if "conv_allow_tf32" in options:
+            options["allow_tf32"] = options.pop("conv_allow_tf32")
         for name in options:
             if not hasattr(api, name):
                 raise NotImplementedError(
@@ -124,10 +128,8 @@ class RuntimeBackend:
                 )
         for name, value in options.items():
             setattr(api, name, value)
-        if "allow_tf32" in options:
-            # Convolution and GEMM have separate TF32 switches in CUDA-compatible
-            # Torch. A recipe that disables TF32 must apply to both paths.
-            torch.backends.cuda.matmul.allow_tf32 = options["allow_tf32"]
+        if matmul_tf32 is not None:
+            torch.backends.cuda.matmul.allow_tf32 = matmul_tf32
 
     def dnn_state(self):
         """Report the numerical policy exposed by this backend."""
