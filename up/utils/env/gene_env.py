@@ -31,19 +31,21 @@ def get_env_info():
         logger.warning(e)
 
 
-def set_random_seed(seed, rank_init=False):
+def set_random_seed(seed, rank_init=False, *, seed_device=True):
     # 保留原种子与 rank 的组合规则，只把设备 RNG 入口切换到当前厂商。
     if not rank_init:
         random.seed(seed)
         np.random.seed(seed**2)
         torch.manual_seed(seed**3)
-        get_runtime().module.manual_seed(seed**4)
+        device_seed = seed**4
     else:
         seed_add = env.rank
         random.seed(seed + seed_add)
         np.random.seed(seed + seed_add)
         torch.manual_seed(seed + seed_add)
-        get_runtime().module.manual_seed(seed + seed_add)
+        device_seed = seed + seed_add
+    if seed_device:
+        get_runtime().module.manual_seed(device_seed)
 
 
 def to_device(input, device=None, dtype=None):

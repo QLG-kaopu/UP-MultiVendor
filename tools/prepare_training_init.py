@@ -37,7 +37,7 @@ def main():
     seed = runtime.get("random_seed", 131)
     rank_init = runtime.get("rank_init", False)
     # Use the Runner's seed mapping before creating the shared CPU weights.
-    set_random_seed(seed, rank_init)
+    set_random_seed(seed, rank_init, seed_device=False)
     ALIGNED_FLAG.aligned = runtime.get("aligned", False)
     ALIGNED_FLAG.offset = 0 if ALIGNED_FLAG.aligned else 1
     model = ModelHelper(copy.deepcopy(cfg["net"]))

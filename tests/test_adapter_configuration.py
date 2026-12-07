@@ -18,7 +18,6 @@ from up.tasks.det.plugins.yolo11.runner import Yolo11Runner
 from up.tasks.det.plugins.yolo26.data.data_builder import YOLO26Loader
 from up.tasks.det.plugins.yolo26.utils import inference_helper
 from up.tasks.det.plugins.yolo26.utils import source_helper as yolo_source
-from up.utils.env import gene_env
 from up.utils.general import yaml_loader
 
 
@@ -55,7 +54,6 @@ class AdapterConfigurationTest(unittest.TestCase):
                     ["init", "--config", "cfg", "--output", str(checkpoint)],
                 ),
                 patch.object(yaml_loader, "load_yaml", return_value={"net": []}),
-                patch.object(gene_env, "set_random_seed"),
                 patch.object(model_helper, "ModelHelper", return_value=network),
             ):
                 prepare_training_init.main()
