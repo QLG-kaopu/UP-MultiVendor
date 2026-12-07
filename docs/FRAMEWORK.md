@@ -19,12 +19,9 @@ UP 用 YAML 描述任务。`dataset` 选择数据集、变换和采样方式，`
 
 例如沐曦 C500 的 `overlap` 调用用 cuBridge 编译的 UP 扩展，昇腾和寒武纪的同名接口绑定共享 PyTorch 实现。扩展新平台时，设备 API 的差异写在运行时，特定算子的实现写在平台目录。[C500 算子](../up/platform/metax_cuda/native_ops.py) · [NMS 分派](../up/platform/ops.py) · [新平台接入指南](platform/ADDING_VENDOR.md)
 
-## 外围测试如何调用框架
+## 实验验证
 
-| 位置 | 输入与输出 |
-| --- | --- |
-| 本地接口测试 | 用小模型和样例数据检查平台选择、权重加载、单图推理和评测接口。 |
-| 独立仓库 `up-model-verify` | 维护四个模型的训练配方、精度和计时工具。实验仓库通过 Git 子模块固定 UP 版本，调用通用训练、推理与评分接口。[实验配置与结果](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md) |
+`up-model-verify` 通过 Git 子模块固定 UP 版本，调用训练、推理与评分接口，复核模型精度并记录训练用时。[实验配置与结果](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
 
 ## 分层接口
 
