@@ -17,7 +17,7 @@ class Backend(RuntimeBackend):
     def configure_dnn(self, options=None, legacy_nocudnn=None):
         """Apply the supported CNNL and MLU matmul policies."""
         options = dict(options or {})
-        supported = {"benchmark", "deterministic", "allow_tf32"}
+        supported = {"benchmark", "deterministic", "allow_tf32", "conv_allow_tf32"}
         if legacy_nocudnn or set(options) - supported:
             raise NotImplementedError("Unsupported MLU runtime.dnn option")
         if any(type(value) is not bool for value in options.values()):
@@ -36,9 +36,10 @@ class Backend(RuntimeBackend):
         if "deterministic" in options:
             torch.backends.cnnl.deterministic = options["deterministic"]
         if "allow_tf32" in options:
-            enabled = options["allow_tf32"]
-            torch.backends.cnnl.allow_tf32 = enabled
-            torch.backends.mlu.matmul.allow_tf32 = enabled
+            torch.backends.mlu.matmul.allow_tf32 = options["allow_tf32"]
+        convolution = options.get("conv_allow_tf32", options.get("allow_tf32"))
+        if convolution is not None:
+            torch.backends.cnnl.allow_tf32 = convolution
 
     def dnn_state(self):
         return {
