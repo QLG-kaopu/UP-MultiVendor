@@ -23,7 +23,7 @@ UP 用 YAML 描述任务。`dataset` 选择数据集、变换和采样方式，`
 
 | 位置 | 输入与输出 |
 | --- | --- |
-| 本仓库 `tests/` | 用小模型和样例数据检查平台选择、权重加载、推理和评测接口。比如 `test_prediction_boundaries.py` 检查单图预测可以独立调用，以及验证结束后模型能恢复先前状态。[接口测试](../tests/test_prediction_boundaries.py) · [平台注册测试](../tests/test_adapter_configuration.py) |
+| 本地接口测试 | 用小模型和样例数据检查平台选择、权重加载、单图推理和评测接口。 |
 | 独立仓库 `up-model-verify` | 维护四个模型的训练配方、精度和计时工具。实验仓库通过 Git 子模块固定 UP 版本，调用通用训练、推理与评分接口。[实验配置与结果](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md) |
 
 ## 分层接口
