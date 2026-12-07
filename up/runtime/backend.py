@@ -95,7 +95,13 @@ class RuntimeBackend:
     def configure_dnn(self, options=None, legacy_nocudnn=None):
         """应用配方中的 DNN 开关。非 CUDA 设备遇到显式设置时报告不支持。"""
         options = dict(options or {})
-        valid = {"enabled", "benchmark", "deterministic", "allow_tf32", "conv_allow_tf32"}
+        valid = {
+            "enabled",
+            "benchmark",
+            "deterministic",
+            "allow_tf32",
+            "conv_allow_tf32",
+        }
         if set(options) - valid or any(
             type(value) is not bool for value in options.values()
         ):
