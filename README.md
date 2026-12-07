@@ -54,7 +54,7 @@ python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://down
 **安装 UP** · 在仓库根目录激活厂商 PyTorch 环境，设置当前平台。
 
 ```bash
-export PLATFORM=${PLATFORM:-nvidia}  # nvidia / metax_cuda / cambricon_mlu / ascend_npu / 其他已注册平台
+: "${PLATFORM:?请先 export PLATFORM=当前平台的注册名}"
 python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
 UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 ```

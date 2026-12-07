@@ -39,8 +39,8 @@ UP 用 YAML 描述任务。`dataset` 选择数据集、变换和采样方式，`
 | 数据 | `builder.build_dataloader()`、`loader.get_epoch_size()` | 返回可迭代的 loader，每次产生一个批次字典。普通 UP 图像模型读取 `image`，YOLO26 读取 `img`，DETR 读取 `samples` 和 `targets`。数据增强、采样和批次组装由配方选择。[DETR 数据适配](../up/tasks/det/plugins/detr/data/data_builder.py) |
 | 模型 | `ModelHelper.forward(batch)` | 按配置顺序调用子模块，把各模块输出合入批次字典。训练读取损失项，预测读取任务输出。例如 DETR 的 `official_predictions` 是按原图尺寸解码的框、分数与类别。[模型组合](../up/models/model_helper.py) |
 | 训练调度 | `BaseRunner(config, work_dir="./", training=True)`、`train()`、`evaluate()` | 构建模型、数据和优化器，控制梯度更新、EMA、验证和保存。`evaluate()` 在主进程返回指标，指标的比较键用于选择最佳权重。[Runner](../up/runner/base_runner.py) |
-| 设备与通信 | `setup_runtime(config, opts=None, *, purpose="training")`、`set_device(local_rank)` | 前者选取后端，后者绑定进程与设备。`runtime.device` 用于张量迁移，`runtime.amp` 提供混合精度，`dist_backend` 指定通信后端。[运行时](../up/runtime/backend.py) |
-| 专用算子 | `register_native_ops(platform, factory)`、`runtime.native_ops` | 平台实现按统一签名接收张量、返回结果。`overlap(b1, b2, mode="IoU")` 计算框重叠，`naive_nms(dets, thresh, *, offset)` 返回保留索引。坐标约定、dtype、空输入和梯度要求见[算子接口](../up/platform/native.py)和[新平台接入指南](platform/ADDING_VENDOR.md)。 |
+| 设备与通信 | `setup_runtime(config, *, purpose="training")`、`get_runtime()`、`set_device(local_rank)` | 命令入口合并配置并选择平台。单卡复用入口创建的运行时，多卡子进程各自初始化并绑定本地卡。Runner 和推理器通过 `get_runtime()` 读取当前进程的设备、AMP 和通信后端。[运行时](../up/runtime/backend.py) |
+| 专用算子 | `register_native_ops(platform, factory, *, extension_loader=None)`、`runtime.native_ops` | 插件登记算子工厂及可选的扩展加载器。`runtime.native_ops` 返回初始化好的算子实例。`overlap(b1, b2, mode="IoU")` 计算框重叠，`nms(boxes, scores, threshold)` 处理连续坐标。[算子接口](../up/platform/native.py) · [平台注册与调用链](platform/ADDING_VENDOR.md#1-注册平台) |
 
 ## 图像推理
 

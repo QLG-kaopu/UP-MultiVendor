@@ -4,19 +4,36 @@
 
 ## 1. 注册平台
 
-在目标机器上安装匹配的驱动、SDK、厂商 PyTorch 和 TorchVision，激活环境。在仓库中创建插件包 `plugins/example/`，在 `__init__.py` 注册设备和算子。
+所有平台通过同一条路径启动训练和推理。首次启动用 `runtime.platform`（可由 `--opts` 指定）或环境变量 `PLATFORM` 选择平台注册名。
+
+| 阶段 | 执行的代码 |
+| --- | --- |
+| 注册 | 平台包用 `register_backend` 登记设备、通信后端和可选 SDK，用 `register_native_ops` 登记算子工厂和可选的二进制扩展加载器。 |
+| 初始化 | [`setup_runtime`](../../up/runtime/backend.py) 创建所选后端，检查设备可用性。[算子注册表](../../up/platform/native.py) 调用该平台登记的扩展加载器，再创建本次训练或推理的算子实例。使用纯 Torch 实现的平台只需提供算子工厂。 |
+| 绑定设备 | [启动器](../../up/utils/env/launch.py) 在每个工作进程调用 `runtime.set_device(local_rank)`，多卡时用 `runtime.dist_backend` 创建进程组。 |
+| 执行算子 | 模型通过 `runtime.native_ops` 复用已经创建的算子实例。例如检测后处理通过 [`ops.nms`](../../up/platform/ops.py) 访问当前平台的 NMS。 |
+
+通过 Python 直接构建 Runner 或推理器时，先用合并后的配置调用一次 `setup_runtime(config)` 或 `setup_runtime(config, purpose="inference")`。后续用 `get_runtime()` 读取当前进程的运行时。
+
+### 添加平台
+
+内置平台在 [`up/runtime/__init__.py`](../../up/runtime/__init__.py) 的平台包导入列表加入包名。仓库外的插件通过 `PLUGINPATH` 导入。两种形式都在各自的 `__init__.py` 使用相同的注册接口。
 
 ```python
 from up.platform.native import register_native_ops
 from up.runtime import register_backend
-from .native_ops import NativeOps
 
-register_backend("example", device_type="example_device",
-                 dist_backend="example_collective", extension="torch_example")
+from .native_ops import NativeOps
+from .runtime import Backend
+
+register_backend(
+    "example", device_type="example_device", dist_backend="example_collective",
+    extension="torch_example", backend_class=Backend,
+)
 register_native_ops("example", NativeOps)
 ```
 
-把 `example` 换成平台注册名，其余三项分别填 `torch` 设备名、`torch.distributed` 通信后端名和厂商设备模块名。厂商 Torch 已内建设备时可省略 `extension`。
+把 `example` 换成平台注册名，其余三项分别填 `torch` 设备名、`torch.distributed` 通信后端名和厂商设备模块名。厂商 Torch 已内建设备时可省略 `extension`。复用 UP 的二进制算子包装时，向 `register_native_ops` 传入 `extension_loader=load_binary`。该无参函数加载本平台的模块，检查必需入口并返回模块。扩展缺失或不兼容时，初始化立即报错。
 
 ```bash
 # 在仓库根目录执行
@@ -55,7 +72,7 @@ UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --n
 
 1. **查接口。** 在插件的 `native_ops.py` 继承 [NativeOps](../../up/platform/native.py)。按目标算子的签名核对形状、dtype、空输入和梯度，找到对应的 [NVIDIA 绑定](../../up/platform/nvidia/native_ops.py)。
 2. **移植内核。** 参考 NVIDIA 的 [C++/CUDA 源码](../../up/extensions/csrc/)，用厂商编译器移植设备内核，或绑定等价的厂商优化算子。在插件内构建、安装扩展，由同名 `NativeOps` 方法调用。可微算子按原接口接入反向。共享 Torch 实现可作数值和性能对照。
-3. **接入模型调用。** YOLOX-S 匹配用的 `overlap`，从 [Python 包装](../../up/extensions/python/iou_overlap.py) 可追到 [C++ 入口和 CUDA 内核](../../up/extensions/csrc/iou_overlap/)。该算子按 `+1` 闭区间计算。检测后处理另用连续坐标 NMS，需在 [ops.py](../../up/platform/ops.py) 将对应平台分派到新内核，返回原设备上的 `int64` 框索引。
+3. **接入模型调用。** YOLOX-S 匹配用的 `overlap` 按 `+1` 闭区间计算。检测后处理调用连续坐标 `nms(boxes, scores, threshold)`。在本平台的 `NativeOps` 上绑定 `nms`，返回原设备上的 `int64` 框索引。外部插件省略此方法时，公共入口使用 Torch 连续坐标实现。[框匹配入口](../../up/extensions/python/iou_overlap.py) · [NMS 入口](../../up/platform/ops.py)
 
 ## 3. 验收
 
