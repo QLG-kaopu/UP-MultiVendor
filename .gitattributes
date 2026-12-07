@@ -7,9 +7,5 @@
 # Preserve the original native source bytes, including existing mixed line endings.
 up/extensions/csrc/** -text
 # These upstream files are stored with CRLF in Git.
-benchmark/classification_benchmark.md -text
-benchmark/multitask_benchmark.md -text
-benchmark/semantic_benchmark.md -text
-benchmark/ssl_benchmark.md -text
 up/tasks/det/models/utils/assigner.py -text
 up/utils/general/vis_helper.py -text
