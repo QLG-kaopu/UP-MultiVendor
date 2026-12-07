@@ -6,7 +6,7 @@ See up.platform.native.NativeOps for input, output and gradient contracts.
 from up.platform import torch_native
 from up.platform.native import NativeOps as NativeOpsContract
 
-from . import focal_ops, region_ops
+from . import focal_ops, geometry_ops, region_ops
 from .nms import nms
 
 
@@ -24,3 +24,11 @@ class NativeOps(NativeOpsContract):
     deform_conv = staticmethod(region_ops.deform_conv)
     softmax_focal = staticmethod(focal_ops.softmax_focal)
     cross_focal = staticmethod(focal_ops.cross_focal)
+
+    bev_iou = staticmethod(geometry_ops.bev_iou)
+    iou3d = staticmethod(geometry_ops.iou3d)
+    nms3d = staticmethod(geometry_ops.nms3d)
+    nms3d_normal = staticmethod(geometry_ops.nms3d_normal)
+    points_in_boxes = staticmethod(geometry_ops.points_in_boxes)
+    roiaware = staticmethod(geometry_ops.roiaware)
+    roipoint = staticmethod(geometry_ops.roipoint)
