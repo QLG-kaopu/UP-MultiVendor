@@ -10,15 +10,13 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ## 适配结果
 
-| 模型 | 验证指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | C500 训练效率（FP32 矩阵 30 TFLOP/s，A800 = 100%） |
+| 模型 | 验证指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | C500 相对训练效率 |
 | --- | --- | ---: | ---: | ---: |
-| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 73.1% |
-| YOLOX-S | COCO AP | 39.336（A800） | 39.406（+0.177%） | 42.1% |
-| YOLO26s 检测 | COCO AP | 47.310（A100） | 47.037（−0.576%） | 51.7% |
-| YOLO26s 分类 | ImageNet-1K Top-1 | 75.232%（A100） | 75.172%（−0.080%） | 55.0% |
-| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 76.4% |
+| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38%（前十轮均值） |
+| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66%（八项优化，首轮） |
+| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23%（卷积 TF32 开启，首轮） |
 
-[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
+精度取自主实验的完整训练。效率按四卡同窗口的每步 GPU 计算耗时折算：作者源码 A800 步时 ÷ UP C500 步时 × 19.5/30（FP32 矩阵峰值比）。[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
 
 ## Quickstart
 
