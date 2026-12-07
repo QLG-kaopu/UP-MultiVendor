@@ -3,7 +3,6 @@ num_classes: 81
 runtime:
   task_names: det
   aligned: true
-  platform: nvidia
   fp16: true
   runner:
     type: yolo11

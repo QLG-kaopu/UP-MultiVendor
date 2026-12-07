@@ -66,7 +66,7 @@ class AdapterConfigurationTest(unittest.TestCase):
             saved = torch.load(checkpoint, weights_only=True)["model"]
             torch.testing.assert_close(saved, network.state_dict())
 
-    def test_default_runtime_uses_registered_factory(self):
+    def test_environment_platform_uses_registered_factory(self):
         class DefaultAdapter(backend.RuntimeBackend):
             pass
 
@@ -74,16 +74,21 @@ class AdapterConfigurationTest(unittest.TestCase):
             patch.object(backend, "_runtime", None),
             patch.dict(backend._PLATFORMS),
             patch.dict(backend._backend_classes),
+            patch.dict("os.environ", PLATFORM="test_device"),
+            patch.dict("up.platform.native._FACTORIES"),
         ):
+            from up.platform.native import NativeOps, register_native_ops
+
             backend.register_backend(
-                "nvidia",
-                device_type="cuda",
-                dist_backend="nccl",
+                "test_device",
+                device_type="cpu",
+                dist_backend="gloo",
                 backend_class=DefaultAdapter,
-                replace=True,
             )
-            self.assertIsInstance(backend.get_runtime(), DefaultAdapter)
-            self.assertIs(backend.get_runtime(), backend.setup_runtime({}))
+            register_native_ops("test_device", NativeOps)
+            runtime = backend.setup_runtime({})
+            self.assertIsInstance(runtime, DefaultAdapter)
+            self.assertIs(backend.get_runtime(), runtime)
 
     def test_pinned_source_has_priority_without_duplicate_search_paths(self):
         for module, digest, packages in [

@@ -8,7 +8,7 @@ import torch.optim
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 from up.data.metrics.base_evaluator import Metric
-from up.runtime import setup_runtime
+from up.runtime import get_runtime
 from up.runtime.state import evaluation_mode
 from up.utils.env.analysis_utils import get_memory_info
 from up.utils.env.dist_helper import barrier, env, gather_pk
@@ -56,11 +56,9 @@ class BaseRunner(object):
         self._tik = time.time()
         self.training = training
         self._temporaries = defaultdict(float)
-        config = copy.deepcopy(config)
         self.config = self.upgrade_config(config)
         validate_model_coordinates(self.config)
-        # Runner 只持有已选运行时，训练、验证和输入迁移都从这里取得设备能力。
-        self.runtime = setup_runtime(self.config)
+        self.runtime = get_runtime()
         self.set_default_cfg()
         # Official-model adapters use the same loop, with explicit update timing.
         # Existing UP recipes leave this empty and retain their original order.

@@ -5,7 +5,23 @@ from torch.autograd import Function
 from up.platform.native import NativeOps as Contract
 
 
+def load_binary():
+    from torch import _utils_internal
+
+    from up.extensions.ext import import_binary
+
+    if getattr(_utils_internal, "USE_MACA", False):
+        raise RuntimeError("NVIDIA native kernels require NVIDIA PyTorch")
+    return import_binary("nvidia", "up.extensions._C", fallback="up_extensions._C")
+
+
 class NativeOps(Contract):
+    @staticmethod
+    def nms(boxes, scores, threshold):
+        from torchvision.ops import nms
+
+        return nms(boxes, scores, threshold)
+
     def roi_align(
         self,
         features,

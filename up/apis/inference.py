@@ -13,7 +13,7 @@ from torch.nn.modules.utils import _pair
 
 from up.data.data_utils import get_image_size
 from up.data.datasets.transforms import build_transformer
-from up.runtime import setup_runtime
+from up.runtime import get_runtime
 from up.utils.env.dist_helper import env, gather_pk
 from up.utils.general.cfg_helper import merge_opts_into_cfg, validate_model_coordinates
 from up.utils.general.global_flag import ALIGNED_FLAG
@@ -52,7 +52,7 @@ class BaseInference:
         config = merge_opts_into_cfg(opts, config)
         self.config = config
         validate_model_coordinates(config)
-        self.runtime = setup_runtime(config, purpose="inference")
+        self.runtime = get_runtime()
         ALIGNED_FLAG.aligned = config.get("runtime", {}).get("aligned", False)
         ALIGNED_FLAG.offset = 0 if ALIGNED_FLAG.aligned else 1
         self.runtime.configure_dnn(config.get("runtime", {}).get("dnn"))

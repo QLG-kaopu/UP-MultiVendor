@@ -13,64 +13,25 @@ from torch.autograd import Function
 
 from up.platform.native import NativeOps as Contract
 
+from .nms import nms as continuous_nms
 
-def require_native_extension():
-    """Check the full MACA binary before training/inference acquires a device.
 
-    CPU imports and capability queries stay lazy. A missing or older binary
-    must stop execution instead of selecting a Torch replacement.
-    """
-    from up.extensions.ext import load_extension
+def load_binary():
+    from torch import _utils_internal
 
-    extension = load_extension("metax_cuda")
-    required = {
-        "roi_align": ("forward_avg_cuda", "backward_avg_cuda"),
-        "psroi_align": ("forward_cuda", "backward_cuda"),
-        "psroi_pooling": ("forward_cuda", "backward_cuda"),
-        "deform_conv_v1": (
-            "forward_cuda",
-            "backward_input_cuda",
-            "backward_parameters_cuda",
-        ),
-        "naive_nms": ("gpu_nms", "continuous_mask"),
-        "focal_loss": (
-            "sigmoid_forward_cuda",
-            "sigmoid_backward_cuda",
-            "softmax_forward_cuda",
-            "softmax_backward_cuda",
-        ),
-        "cross_focal_loss": (
-            "cross_sigmoid_forward_cuda",
-            "cross_sigmoid_backward_cuda",
-        ),
-        "overlaps": ("iou",),
-        "iou3d_nms": (
-            "boxes_iou_bev_gpu",
-            "boxes_overlap_bev_gpu",
-            "nms_gpu",
-            "nms_normal_gpu",
-        ),
-        "roiaware_pool3d": ("forward", "backward", "points_in_boxes_gpu"),
-        "roipoint_pool3d": ("forward",),
-    }
-    missing = [
-        group + "." + name
-        for group, names in required.items()
-        for name in names
-        if not callable(getattr(getattr(extension, group, None), name, None))
-    ]
-    if missing:
-        raise RuntimeError(
-            "Incomplete MetaX native extension: {}. Rebuild with "
-            "UP_BUILD_PLATFORM=metax_cuda; Torch fallback is disabled.".format(
-                ", ".join(missing)
-            )
-        )
-    return extension
+    from up.extensions.ext import import_binary
+
+    if not getattr(_utils_internal, "USE_MACA", False):
+        raise RuntimeError("MetaX native kernels require MACA PyTorch")
+    return import_binary(
+        "metax_cuda", "up.platform.metax_cuda._C", nms_kernels=("continuous_mask",)
+    )
 
 
 class NativeOps(Contract):
     """Explicit MetaX bindings; legacy wrapper names do not select the binary."""
+
+    nms = staticmethod(continuous_nms)
 
     def roi_align(
         self,
@@ -229,6 +190,9 @@ class NativeOps(Contract):
         from up.extensions.python.iou_overlap import _nvidia_gpu_iou_overlap
 
         return _nvidia_gpu_iou_overlap(b1, b2, mode)
+
+    box_overlap = overlap
+    sigmoid_focal_loss = sigmoid_focal
 
     def bev_iou(self, boxes_a, boxes_b):
         """Rotated BEV IoU; the original geometry kernel has no backward."""

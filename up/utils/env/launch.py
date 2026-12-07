@@ -9,7 +9,8 @@ from datetime import timedelta
 import torch.distributed as dist
 import torch.multiprocessing as mp
 
-from up.runtime import setup_runtime
+from up.runtime import get_runtime
+from up.runtime.backend import initialize_runtime
 from up.utils.env import dist_helper as dist_helper
 
 from ..general.log_helper import default_logger as logger
@@ -40,10 +41,7 @@ def launch(
                        Can be set to auto to automatically select a free port on localhost
         args (tuple): arguments passed to main_func
     """
-    runtime = setup_runtime(
-        {"runtime": {"platform": getattr(args, "platform", "nvidia")}},
-        purpose=getattr(args, "purpose", "training"),
-    )
+    runtime = get_runtime()
     # 用户未覆盖通信后端时，使用所选设备对应的 NCCL/HCCL/CNCL。
     backend = backend or runtime.dist_backend
     world_size = num_machines * num_gpus_per_machine
@@ -69,6 +67,8 @@ def launch(
                 backend,
                 dist_url,
                 args,
+                runtime.platform,
+                runtime.purpose,
             ),
             daemon=False,
             start_method=start_method,
@@ -88,6 +88,8 @@ def _distributed_worker(
     backend,
     dist_url,
     args,
+    platform,
+    purpose,
     timeout=DEFAULT_TIMEOUT,
 ):
     global_rank = machine_rank * num_gpus_per_machine + local_rank
@@ -98,10 +100,7 @@ def _distributed_worker(
         WORLD_SIZE=str(world_size),
         LOCAL_WORLD_SIZE=str(num_gpus_per_machine),
     )
-    runtime = setup_runtime(
-        {"runtime": {"platform": getattr(args, "platform", "nvidia")}},
-        purpose=getattr(args, "purpose", "training"),
-    )
+    runtime = initialize_runtime(platform, purpose=purpose)
     # 每个子进程先绑定 local_rank，再初始化通信组，避免各 rank 默认占用第 0 张卡。
     assert num_gpus_per_machine <= runtime.module.device_count()
     runtime.set_device(local_rank)

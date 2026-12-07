@@ -1,6 +1,5 @@
 num_classes: &num_classes 81
 runtime:
-  platform: nvidia
   aligned: true
   async_norm: true
   special_bn_init: true

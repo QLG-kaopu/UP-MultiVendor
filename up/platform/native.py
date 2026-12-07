@@ -1,6 +1,7 @@
 """UP 专用算子接口。平台在 native_ops.py 中绑定对应实现。"""
 
 import importlib
+from functools import lru_cache
 
 
 class NativeOps:
@@ -249,24 +250,35 @@ class NativeOps:
         return self._missing("roipoint")
 
 
-_FACTORIES = {
-    "nvidia": "up.platform.nvidia.native_ops:NativeOps",
-    "metax_cuda": "up.platform.metax_cuda.native_ops:NativeOps",
-    "ascend_npu": "up.platform.ascend_npu.native_ops:NativeOps",
-    "cambricon_mlu": "up.platform.cambricon_mlu.native_ops:NativeOps",
-}
+_FACTORIES = {}
 
 
-def register_native_ops(platform, factory):
-    """Register an operation factory before its first use."""
+def register_native_ops(platform, factory, *, extension_loader=None):
+    """注册算子工厂及可选的二进制加载器，支持可调用对象或 module:name。"""
     if platform in _FACTORIES:
         raise ValueError("Native factory already registered: " + platform)
-    _FACTORIES[platform] = factory
+    _FACTORIES[platform] = (factory, extension_loader)
+
+
+def _resolve(entry):
+    if isinstance(entry, str):
+        module, name = entry.split(":")
+        return getattr(importlib.import_module(module), name)
+    return entry
 
 
 def build_native_ops(runtime):
-    factory = _FACTORIES[runtime.platform]
-    if isinstance(factory, str):
-        module, name = factory.split(":")
-        factory = getattr(importlib.import_module(module), name)
-    return factory(runtime.platform, purpose=runtime.purpose)
+    if runtime.platform not in _FACTORIES:
+        raise ValueError(f"No native ops registered for {runtime.platform}")
+    factory, loader = _FACTORIES[runtime.platform]
+    if loader is not None:
+        load_native_extension(runtime.platform)
+    return _resolve(factory)(runtime.platform, purpose=runtime.purpose)
+
+
+@lru_cache(maxsize=None)
+def load_native_extension(platform):
+    _, loader = _FACTORIES.get(platform, (None, None))
+    if loader is None:
+        raise NotImplementedError(f"{platform} has no compiled UP extension binding")
+    return _resolve(loader)()

@@ -5,22 +5,17 @@ import os
 
 import torch
 
-# 注册名映射到设备类型、通信后端和可选的 PyTorch 设备扩展。
-_PLATFORMS = {
-    "nvidia": ("cuda", "nccl", None),
-    "ascend_npu": ("npu", "hccl", "torch_npu"),
-    "cambricon_mlu": ("mlu", "cncl", "torch_mlu"),
-    "metax_cuda": ("cuda", "nccl", None),
-}
+from up.platform.native import build_native_ops
+
+_PLATFORMS = {}
 _runtime = None
-_backend_classes = {
-    "ascend_npu": "up.platform.ascend_npu.runtime",
-    "cambricon_mlu": "up.platform.cambricon_mlu.runtime",
-}
+_backend_classes = {}
 
 
 class RuntimeBackend:
     """进程内的设备与通信配置。platform 区分共用同一设备类型的厂商。"""
+
+    required_start_method = "spawn"
 
     def __init__(self, platform, *, purpose="training"):
         """加载注册平台的设备模块。purpose 区分训练和独立推理。"""
@@ -30,9 +25,6 @@ class RuntimeBackend:
             raise ValueError("purpose must be training or inference")
         self.platform = platform
         self.purpose = purpose
-        self._native_ops = None
-        self._native_checked = False
-        self._bound = False
         self.pid = os.getpid()
         self.device_type, self.dist_backend, extension = _PLATFORMS[platform]
         if extension is not None:
@@ -54,14 +46,11 @@ class RuntimeBackend:
     @property
     def device(self):
         """返回当前进程的 torch.device，设备索引按可见卡编号。"""
-        self._check_native_extension()
-        self._bound = True
         return torch.device(self.device_type, self.module.current_device())
 
     @property
     def amp(self):
         """返回当前设备的 autocast 和 GradScaler 接口。"""
-        self._bound = True
         return self.module.amp
 
     @property
@@ -69,37 +58,12 @@ class RuntimeBackend:
         return self.module.is_available()
 
     def set_device(self, local_rank):
-        """按 local_rank 绑定可见设备。设备不可用或编号越界时抛出异常。"""
-        if not self.module.is_available():
-            raise RuntimeError(
-                "{} is unavailable in this PyTorch environment".format(self.platform)
-            )
+        """按 local_rank 绑定可见设备。"""
         if local_rank < 0 or local_rank >= self.module.device_count():
             raise RuntimeError(
                 "Local rank {} exceeds visible device count".format(local_rank)
             )
-        self._check_native_extension()
         self.module.set_device(local_rank)
-        self._bound = True
-
-    def _check_native_extension(self):
-        # C500 jobs must use the compiled UP operators. Check once per process,
-        # before DDP/model creation; importing UP or querying capabilities stays lazy.
-        if self.platform == "metax_cuda" and not self._native_checked:
-            from up.platform.metax_cuda.native_ops import require_native_extension
-
-            require_native_extension()
-            self._native_checked = True
-
-    @property
-    def native_ops(self):
-        """首次访问时按 platform 加载 NativeOps，后续调用复用同一实例。"""
-        if self._native_ops is None:
-            from up.platform.native import build_native_ops
-
-            self._native_ops = build_native_ops(self)
-        self._bound = True
-        return self._native_ops
 
     def sync_batch_norm(
         self, input, weight, bias, mean, variance, eps, momentum, group
@@ -210,51 +174,40 @@ def register_backend(
     _backend_classes[platform] = backend_class
 
 
-def _create_runtime(platform, purpose):
-    backend_class = _backend_classes.get(platform, RuntimeBackend)
-    # Resolve only the selected built-in adapter. External registrations take precedence.
+def initialize_runtime(platform, *, purpose="training"):
+    """为当前进程准备已选平台的设备和算子。"""
+    global _runtime
+    backend_class = _backend_classes[platform]
     if isinstance(backend_class, str):
         backend_class = importlib.import_module(backend_class).Backend
-    return backend_class(platform, purpose=purpose)
+    runtime = backend_class(platform, purpose=purpose)
+    if not runtime.module.is_available():
+        raise RuntimeError(f"{platform} is unavailable in this PyTorch environment")
+    runtime.native_ops = build_native_ops(runtime)
+    _runtime = runtime
+    return runtime
 
 
-def setup_runtime(config, opts=None, *, purpose="training"):
-    """在启动工作进程前应用配置覆盖项，按 runtime.platform 选择后端。"""
-    if opts:
-        from up.utils.general.cfg_helper import merge_opts_into_cfg
-
-        config = merge_opts_into_cfg(opts, config)
-    platform = config.get("runtime", {}).get("platform", "nvidia")
-    expected = _PLATFORMS.get(platform)
-    device = config.get("runtime", {}).get("device")
-    if expected and device is not None and str(device).split(":")[0] != expected[0]:
+def setup_runtime(config, *, purpose="training"):
+    """从任务配置选择平台，检查设备类型并初始化运行时。"""
+    options = config.get("runtime", {})
+    platform = options.get("platform") or os.getenv("PLATFORM")
+    if not platform:
+        raise ValueError("Select a platform with runtime.platform or PLATFORM")
+    if platform not in _PLATFORMS:
+        raise ValueError(f"Unknown runtime.platform: {platform}")
+    expected_device = _PLATFORMS[platform][0]
+    device = options.get("device")
+    if device is not None and str(device).partition(":")[0] != expected_device:
         raise ValueError(
-            "runtime.device={} conflicts with runtime.platform={}; expected {}".format(
-                device, platform, expected[0]
-            )
+            f"runtime.device={device} conflicts with runtime.platform={platform}; "
+            f"expected {expected_device}"
         )
-    global _runtime
-    # fork/spawn workers own their context; never retain a parent's device handle.
-    if _runtime is not None and _runtime.pid != os.getpid():
-        _runtime = None
-    if _runtime is not None and (_runtime.platform, _runtime.purpose) != (
-        platform,
-        purpose,
-    ):
-        if _runtime._bound:
-            raise RuntimeError(
-                "The active platform/purpose is fixed; start a new process to change it"
-            )
-        _runtime = None
-    if _runtime is None:
-        _runtime = _create_runtime(platform, purpose)
-    return _runtime
+    return initialize_runtime(platform, purpose=purpose)
 
 
 def get_runtime():
-    global _runtime
-    if _runtime is not None and _runtime.pid != os.getpid():
-        _runtime = _create_runtime(_runtime.platform, _runtime.purpose)
-    if _runtime is None:
-        _runtime = _create_runtime("nvidia", "training")
+    """读取当前进程在任务启动时初始化的运行时。"""
+    if _runtime is None or _runtime.pid != os.getpid():
+        raise RuntimeError("Call setup_runtime() before using devices in this process")
     return _runtime

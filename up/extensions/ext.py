@@ -1,47 +1,65 @@
 """Load only the selected vendor's compiled UP kernels, on first use."""
 
 import importlib
-from functools import lru_cache
 
+from up.platform.native import load_native_extension as load_extension
 from up.runtime import get_runtime
 
 
-@lru_cache(maxsize=None)
-def load_extension(platform):
-    """CUDA-compatible device names do not identify a binary's vendor."""
-    if platform == "metax_cuda":
-        from torch import _utils_internal
-
-        if not getattr(_utils_internal, "USE_MACA", False):
-            raise RuntimeError("MetaX native kernels require MACA PyTorch")
-        module_name = "up.platform.metax_cuda._C"
-    elif platform == "nvidia":
-        from torch import _utils_internal
-
-        if getattr(_utils_internal, "USE_MACA", False):
-            raise RuntimeError("NVIDIA native kernels require NVIDIA PyTorch")
-        module_name = "up.extensions._C"
+def import_binary(platform, module_name, *, fallback=None, nms_kernels=()):
+    """加载按 up/extensions/csrc 编译的模块，校验 Python 封装使用的入口。"""
+    for name in (module_name, fallback) if fallback else (module_name,):
+        try:
+            extension = importlib.import_module(name)
+            break
+        except ModuleNotFoundError as error:
+            if error.name not in (name, name.rpartition(".")[0]):
+                raise
     else:
-        raise NotImplementedError(
-            "{} has no compiled UP extension binding".format(platform)
-        )
-    try:
-        return importlib.import_module(module_name)
-    except ModuleNotFoundError as error:
-        if error.name != module_name:
-            raise
-        if platform == "nvidia":
-            # Retain the original installation path; never try it for MetaX.
-            try:
-                return importlib.import_module("up_extensions._C")
-            except ModuleNotFoundError as fallback_error:
-                if fallback_error.name not in ("up_extensions", "up_extensions._C"):
-                    raise
         raise RuntimeError(
-            "{} native extension is not built. In the matching vendor "
-            "environment run UP_BUILD_PLATFORM={} python setup.py "
-            "build_ext --inplace".format(platform, platform)
-        ) from error
+            f"{platform} native extension is not built. Run UP_BUILD_PLATFORM={platform} "
+            "python setup.py build_ext --inplace in the matching vendor environment"
+        )
+    required = {
+        "roi_align": ("forward_avg_cuda", "backward_avg_cuda"),
+        "psroi_align": ("forward_cuda", "backward_cuda"),
+        "psroi_pooling": ("forward_cuda", "backward_cuda"),
+        "deform_conv_v1": (
+            "forward_cuda",
+            "backward_input_cuda",
+            "backward_parameters_cuda",
+        ),
+        "naive_nms": ("gpu_nms", "cpu_nms", *nms_kernels),
+        "softer_nms": ("cpu_softer_nms",),
+        "focal_loss": (
+            "sigmoid_forward_cuda",
+            "sigmoid_backward_cuda",
+            "softmax_forward_cuda",
+            "softmax_backward_cuda",
+        ),
+        "cross_focal_loss": (
+            "cross_sigmoid_forward_cuda",
+            "cross_sigmoid_backward_cuda",
+        ),
+        "overlaps": ("iou",),
+        "iou3d_nms": (
+            "boxes_iou_bev_gpu",
+            "boxes_overlap_bev_gpu",
+            "nms_gpu",
+            "nms_normal_gpu",
+        ),
+        "roiaware_pool3d": ("forward", "backward", "points_in_boxes_gpu"),
+        "roipoint_pool3d": ("forward",),
+    }
+    missing = [
+        group + "." + name
+        for group, names in required.items()
+        for name in names
+        if not callable(getattr(getattr(extension, group, None), name, None))
+    ]
+    if missing:
+        raise RuntimeError(f"{platform} native extension lacks: {', '.join(missing)}")
+    return extension
 
 
 class _LazyExtension:

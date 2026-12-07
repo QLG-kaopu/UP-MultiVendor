@@ -142,11 +142,7 @@ def _main(args):
         args.opts, load_yaml(args.config, args.cfg_type, for_inference=True)
     )
     runtime = setup_runtime(args.inference_config, purpose="inference")
-    args.purpose = "inference"
-    args.platform = runtime.platform
-    if runtime.platform != "nvidia":
-        # spawn 子进程会重新导入所选厂商设备扩展。
-        args.fork_method = "spawn"
+    args.fork_method = runtime.required_start_method or args.fork_method
     if args.launch == "pytorch":
         launch(
             main,

@@ -39,6 +39,7 @@ dist/
 # Private development and experiment materials
 /tests/*
 !/tests/test_adapter_configuration.py
+!/tests/test_platform_registration.py
 !/tests/test_inference_config.py
 !/tests/test_prediction_boundaries.py
 !/tests/test_release_weights.py

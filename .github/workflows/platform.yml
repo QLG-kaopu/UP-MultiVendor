@@ -75,4 +75,19 @@ jobs:
           python -m pip wheel --no-deps . -w /tmp/up-wheels
           python -m pip install --no-deps --target /tmp/up-wheel-install /tmp/up-wheels/up-*.whl
           cd /tmp
-          PYTHONPATH=/tmp/up-wheel-install python -c "import pathlib, torch, up; from up.runtime import setup_runtime; assert str(pathlib.Path(up.__file__)).startswith('/tmp/up-wheel-install/'); r = setup_runtime({'runtime': {'platform': 'metax_cuda'}}, purpose='inference'); assert len(r.native_ops.capabilities()) == 16; assert not torch.cuda.is_initialized()"
+          PYTHONPATH=/tmp/up-wheel-install python - <<'PY'
+          from pathlib import Path
+
+          import torch
+          import up
+          from up.runtime import setup_runtime
+          from up.platform.native import register_native_ops, NativeOps
+          from up.runtime import register_backend
+
+          assert Path(up.__file__).is_relative_to('/tmp/up-wheel-install')
+          register_backend('wheel_cpu', device_type='cpu', dist_backend='gloo')
+          register_native_ops('wheel_cpu', NativeOps)
+          runtime = setup_runtime({'runtime': {'platform': 'wheel_cpu'}}, purpose='inference')
+          assert runtime.native_ops.platform == 'wheel_cpu'
+          assert not torch.cuda.is_initialized()
+          PY
