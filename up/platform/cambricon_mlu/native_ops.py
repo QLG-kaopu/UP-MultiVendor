@@ -6,7 +6,7 @@ See up.platform.native.NativeOps for input, output and gradient contracts.
 from up.platform import torch_native
 from up.platform.native import NativeOps as NativeOpsContract
 
-from . import region_ops
+from . import focal_ops, region_ops
 from .nms import nms
 
 
@@ -22,3 +22,5 @@ class NativeOps(NativeOpsContract):
     psroi_align = staticmethod(region_ops.psroi_align)
     psroi_pool = staticmethod(region_ops.psroi_pool)
     deform_conv = staticmethod(region_ops.deform_conv)
+    softmax_focal = staticmethod(focal_ops.softmax_focal)
+    cross_focal = staticmethod(focal_ops.cross_focal)
