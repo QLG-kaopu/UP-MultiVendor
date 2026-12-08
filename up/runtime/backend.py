@@ -26,15 +26,15 @@ class RuntimeBackend:
         self.platform = platform
         self.purpose = purpose
         self.pid = os.getpid()
-        self.device_type, self.dist_backend, extension = _PLATFORMS[platform]
-        if extension is not None:
+        self.device_type, self.dist_backend, device_module = _PLATFORMS[platform]
+        if device_module is not None:
             # 先导入 torch_npu/torch_mlu 注册设备，之后才能取得 torch.npu/torch.mlu。
             try:
-                importlib.import_module(extension)
+                importlib.import_module(device_module)
             except ImportError as error:
                 raise RuntimeError(
                     "{} requires a matching {} installation: {}".format(
-                        platform, extension, error
+                        platform, device_module, error
                     )
                 ) from error
         self.module = getattr(torch, self.device_type, None)
@@ -167,11 +167,11 @@ def register_backend(
     *,
     device_type,
     dist_backend,
-    extension=None,
+    device_module=None,
     backend_class=RuntimeBackend,
     replace=False,
 ):
-    """在 setup_runtime 选择平台前注册设备类型、通信后端和可选的 SDK 扩展。
+    """在 setup_runtime 选择平台前注册设备类型、通信后端和可选的厂商设备模块。
 
     backend_class 可覆盖厂商特有的设备接口。替换已有注册项时传入 replace=True。
     """
@@ -181,7 +181,7 @@ def register_backend(
         )
     if platform in _PLATFORMS and not replace:
         raise ValueError("Platform already registered: " + platform)
-    _PLATFORMS[platform] = (device_type, dist_backend, extension)
+    _PLATFORMS[platform] = (device_type, dist_backend, device_module)
     _backend_classes[platform] = backend_class
 
 

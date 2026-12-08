@@ -8,7 +8,7 @@
 
 | 阶段 | 执行的代码 |
 | --- | --- |
-| 注册 | 平台包用 `register_backend` 登记设备、通信后端和可选 SDK，用 `register_native_ops` 登记算子工厂和可选的二进制扩展加载器。 |
+| 注册 | 执行 `python -m up train` 或 `python -m up inference` 时，当前进程首次导入 `up.runtime`，加载各内置平台包。每个包调用 `register_backend` 登记设备和通信配置，调用 `register_native_ops` 登记算子工厂和可选的二进制扩展加载器。 |
 | 初始化 | [`setup_runtime`](../../up/runtime/backend.py) 创建所选后端，检查设备可用性。[算子注册表](../../up/platform/native.py) 调用该平台登记的扩展加载器，再创建本次训练或推理的算子实例。使用纯 Torch 实现的平台只需提供算子工厂。 |
 | 绑定设备 | [启动器](../../up/utils/env/launch.py) 在每个工作进程调用 `runtime.set_device(local_rank)`，多卡时用 `runtime.dist_backend` 创建进程组。 |
 | 执行算子 | 模型通过 `runtime.native_ops` 复用已经创建的算子实例。例如检测后处理通过 [`ops.nms`](../../up/platform/ops.py) 访问当前平台的 NMS。 |
@@ -28,12 +28,12 @@ from .runtime import Backend
 
 register_backend(
     "example", device_type="example_device", dist_backend="example_collective",
-    extension="torch_example", backend_class=Backend,
+    device_module="torch_example", backend_class=Backend,
 )
 register_native_ops("example", NativeOps)
 ```
 
-把 `example` 换成平台注册名，其余三项分别填 `torch` 设备名、`torch.distributed` 通信后端名和厂商设备模块名。厂商 Torch 已内建设备时可省略 `extension`。复用 UP 的二进制算子包装时，向 `register_native_ops` 传入 `extension_loader=load_binary`。该无参函数加载本平台的模块，检查必需入口并返回模块。扩展缺失或不兼容时，初始化立即报错。
+把 `example` 换成平台注册名，其余三项分别填 `torch` 设备名、`torch.distributed` 通信后端名和厂商设备模块名。厂商 Torch 已内建设备时可省略 `device_module`。复用 UP 的二进制算子包装时，向 `register_native_ops` 传入 `extension_loader=load_binary`。该无参函数加载本平台的模块，检查必需入口并返回模块。扩展缺失或不兼容时，初始化立即报错。
 
 ```bash
 # 在仓库根目录执行

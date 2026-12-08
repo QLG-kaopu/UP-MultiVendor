@@ -5,7 +5,7 @@ register_backend(
     "ascend_npu",
     device_type="npu",
     dist_backend="hccl",
-    extension="torch_npu",
+    device_module="torch_npu",
     backend_class=__name__ + ".runtime",
 )
 register_native_ops("ascend_npu", __name__ + ".native_ops:NativeOps")
