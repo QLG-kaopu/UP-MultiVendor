@@ -2,11 +2,9 @@
 
 UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/United-Perception) 实现的多平台通用感知任务框架，支持图像分类和目标检测的训练与推理。框架将显卡平台、数据、模型和任务目标解耦，通过 YAML 配置进行组合。
 
-![UP 任务框架、多平台适配与外围验证](docs/platform/images/up-framework-overview.webp)
-
 ![YAML 配置示例：选择沐曦 C500、COCO 2017、YOLOX-S 和目标检测，构建 BaseRunner](docs/platform/images/up-framework.png)
 
-[各层接口与输入输出](docs/FRAMEWORK.md)
+[中文使用指南](https://jingfengou.github.io/UP-MultiVendor/) · [各层接口与输入输出](docs/FRAMEWORK.md)
 
 ## 适配结果
 
