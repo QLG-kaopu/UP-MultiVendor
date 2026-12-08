@@ -24,7 +24,7 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 **NVIDIA** · 准备配有 CUDA Toolkit 的 PyTorch 环境，可以直接使用本机环境。[NVIDIA 环境安装指南](docs/platform/NVIDIA.md)
 
-**寒武纪 MLU590** · 启动并进入带有配套 `torch_mlu` 的厂商 PyTorch 容器。
+**寒武纪 MLU590** · 启动并进入带有配套 `torch_mlu` 的厂商 PyTorch 容器。 [MLU590 安装与运行指南](docs/platform/CAMBRICON_MLU590.md)
 
 **昇腾 910B** · 使用 CANN 8.5.0 官方镜像启动容器，在容器内安装配套 `torch-npu`。[昇腾 910B 安装与运行指南](docs/platform/ASCEND_910B.md)
 
