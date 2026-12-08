@@ -46,30 +46,53 @@ UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --n
 
 ### 选择任务和数据集
 
-在仓库根目录选择一份任务 YAML。以下示例使用四卡，数据目录可换成实际路径。
+每次运行先在仓库根目录创建输出目录，再选择一个示例。训练使用四卡。
 
 | 任务 | 配置 |
 | --- | --- |
 | 图像分类 | [ResNet50（FAIR）](configs/cls/resnet/res50.yaml) · [YOLO26s](configs/cls/yolo26/yolo26s.yaml) · [ViT-B/16](configs/cls/vision_transformer/vit_b16_224.yaml) |
-| 目标检测 | [YOLOX-S](configs/det/yolox/yolox_small.yaml) · [YOLO26s](configs/det/yolo26/yolo26s.yaml) · [DETR R50](configs/det/detr/detr_r50.yaml) · [YOLO11s](configs/det/yolo11/yolo11s.yaml) |
-
-DETR 和 YOLO26 的源码、数据及权重按实验指南准备。[数据与权重](https://github.com/jingfengou/up-model-verify/blob/main/configs/README.md) · [运行命令](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md#安装与运行)
+| 目标检测 | [YOLO26s](configs/det/yolo26/yolo26s.yaml) · [DETR R50](configs/det/detr/detr_r50.yaml) · [YOLOX-S](configs/det/yolox/yolox_small.yaml) · [YOLO11s](configs/det/yolo11/yolo11s.yaml) |
 
 ```bash
 NG=4
-UP_ROOT="$PWD"
-DATA_DIR="$UP_ROOT/../data"
-mkdir -p "$UP_ROOT/../runs"
-RUN=$(mktemp -d "$UP_ROOT/../runs/run.XXXXXX")
+UP_ROOT=$(pwd -P)
+WORK_DIR=$(cd .. && pwd -P)
+DATA_DIR="$WORK_DIR/data"
+mkdir -p "$WORK_DIR/runs"
+RUN=$(mktemp -d "$WORK_DIR/runs/run.XXXXXX")
+PREDICT_OPTS=()
 ```
 
-**目标检测 · YOLOX-S**　下载 COCO 数据集到 `data/coco/`。[COCO 下载页](https://cocodataset.org/#download)
+**目标检测 · YOLO26s**　用实验仓的 `prepare` 下载 COCO 图像和标签、固定版本的 Ultralytics 源码及 Objects365v1 初始权重。准备需要 `curl`、`unzip` 和 `flock`。
 
 ```bash
-CONFIG="$UP_ROOT/configs/det/yolox/yolox_small.yaml"
-ln -s "$DATA_DIR/coco" "$RUN/coco"
-IMAGES="$DATA_DIR/coco/val2017"
+git -C "$WORK_DIR" clone --depth 1 https://github.com/jingfengou/up-model-verify.git
+VERIFY="$WORK_DIR/up-model-verify"
+UP_BENCH_ROOT="$WORK_DIR" bash "$VERIFY/scripts/main_experiment.sh" prepare yolo26-det
+python -m pip install --no-deps -r "$UP_ROOT/requirements/yolo26.txt"
+
+CONFIG="$UP_ROOT/configs/det/yolo26/yolo26s.yaml"
+export COCO_YOLO_YAML="$DATA_DIR/coco/coco.yaml"
+export YOLO26_DETECT_SOURCE="$VERIFY/vendor/yolo26-detect"
+export OBJECTS365_WEIGHTS="$WORK_DIR/weights/yolo26s-objv1-150.pt"
+export YOLO_CONFIG_DIR="$RUN/yolo-settings" YOLO_AUTOINSTALL=false
+mkdir -p "$YOLO_CONFIG_DIR/Ultralytics"
+curl -fL --retry 3 https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
+  -o "$YOLO_CONFIG_DIR/Ultralytics/Arial.ttf"
+IMAGES="$DATA_DIR/coco/images/val2017"
 ANNOTATIONS="$DATA_DIR/coco/annotations/instances_val2017.json"
+EVALUATOR=coco
+PREDICT_OPTS=(dataset.recipe.conf 0.001)
+```
+
+**目标检测 · DETR R50**　可直接使用上面下载的 COCO，也可将 `train2017/`、`val2017/` 和 `annotations/` 放到 `data/coco/`。首次训练会下载 ImageNet 预训练的 ResNet50 骨干权重。[COCO 下载页](https://cocodataset.org/#download)
+
+```bash
+CONFIG="$UP_ROOT/configs/det/detr/detr_r50.yaml"
+export COCO_ROOT="$DATA_DIR/coco"
+export DETR_SOURCE="$UP_ROOT/up/tasks/det/plugins/detr/official"
+IMAGES="$COCO_ROOT/val2017"
+ANNOTATIONS="$COCO_ROOT/annotations/instances_val2017.json"
 EVALUATOR=coco
 ```
 
@@ -104,7 +127,7 @@ python -m up inference --config "$CONFIG" --ng 1 --launch pytorch --ckpt "$CHECK
 
 ```bash
 python -m up inference --config "$CONFIG" --ckpt "$CHECKPOINT" --img_path "$IMAGES" \
-  --batch-size 8 --output predictions/val.jsonl --opts runtime.platform "$PLATFORM"
+  --batch-size 8 --output predictions/val.jsonl --opts runtime.platform "$PLATFORM" "${PREDICT_OPTS[@]}"
 python -m up eval "$EVALUATOR" --predictions predictions/val.jsonl --annotations "$ANNOTATIONS"
 ```
 
