@@ -27,33 +27,20 @@ git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
 
 **沐曦 C500** · 从沐曦开发者平台获取实验镜像。[C500 安装与运行指南](docs/platform/METAX_C500.md)
 
-**NVIDIA**
-
-```bash
-cd UP-MultiVendor
-export PLATFORM=nvidia CUDA_HOME="${CUDA_HOME:-/usr/local/cuda-12.6}" CUDA_VISIBLE_DEVICES=0,1,2,3
-admin=(); if (( EUID != 0 )); then admin=(sudo); fi
-"${admin[@]}" apt-get update
-"${admin[@]}" apt-get install -y python3.12-venv python3.12-dev build-essential curl unzip util-linux libgl1 libglib2.0-0t64
-if [[ ! -x "$CUDA_HOME/bin/nvcc" ]]; then
-  curl -fsSLo /tmp/cuda-keyring.deb https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
-  "${admin[@]}" dpkg -i /tmp/cuda-keyring.deb
-  "${admin[@]}" apt-get update && "${admin[@]}" apt-get install -y cuda-toolkit-12-6
-fi
-python3.12 -m venv .venv-nvidia
-source .venv-nvidia/bin/activate
-python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu126
-```
+**NVIDIA** · 执行 `cd UP-MultiVendor`，在配有 CUDA Toolkit 的 PyTorch 环境中直接[安装 UP](#安装-up)。[新环境安装指南](docs/platform/NVIDIA.md)
 
 **寒武纪 MLU590 · 镜像与环境**
 
 **昇腾 910B** · 使用昇腾 CANN 8.5.0 官方镜像并安装配套 `torch-npu`。[昇腾 910B 安装与运行指南](docs/platform/ASCEND_910B.md)
 
-**安装 UP** · 在仓库根目录激活厂商 PyTorch 环境，设置当前平台。
+#### 安装 UP
+
+在仓库根目录、对应平台的 PyTorch 环境中执行。
 
 ```bash
-: "${PLATFORM:?请先 export PLATFORM=当前平台的注册名}"
 python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
+# 可选平台：nvidia、metax_cuda、ascend_npu、cambricon_mlu
+export PLATFORM="${PLATFORM:-nvidia}"
 UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 ```
 
