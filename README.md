@@ -27,7 +27,7 @@ git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
 
 **沐曦 C500** · 从沐曦开发者平台获取实验镜像。[C500 安装与运行指南](docs/platform/METAX_C500.md)
 
-**NVIDIA A800 / A100 · 本机环境**（Ubuntu 24.04，`nvidia-smi` 可识别显卡）
+**NVIDIA**
 
 ```bash
 cd UP-MultiVendor
