@@ -8,13 +8,13 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ## 适配结果
 
-| 模型 | 验证指标 | NVIDIA 精度 | 沐曦 C500 精度（相对 NVIDIA） | 沐曦 C500 首轮相对训练效率 | 昇腾 910B 精度 / 效率 | 寒武纪 MLU590 精度 / 效率 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38% | | |
-| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66% | | |
-| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23% | | |
+| 模型 | 验证指标 | NVIDIA 精度 | 沐曦 C500 精度 | 沐曦 C500 相对效率 | 昇腾 910B 精度 | 昇腾 910B 相对效率 | 寒武纪 MLU590 精度 | 寒武纪 MLU590 相对效率 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38% | | | | |
+| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66% | | | | |
+| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23% | | | | |
 
-精度取自主实验的完整训练。效率按四卡同窗口的每步 GPU 计算耗时折算：作者源码 A800 步时 ÷ UP C500 步时 × 19.5/30（FP32 矩阵峰值比）。[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
+精度取自主实验的完整训练，括号内百分比为相对 NVIDIA 的精度变化。相对效率按四卡一轮训练的每步 GPU 计算耗时折算。沐曦 C500 的折算公式为作者源码 A800 步时 ÷ UP C500 步时 × 19.5/30（FP32 矩阵峰值比）。[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
 
 ## Quickstart
 
