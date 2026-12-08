@@ -83,9 +83,9 @@ EVALUATOR=coco
 
 ```bash
 CONFIG="$UP_ROOT/configs/cls/resnet/res50.yaml"
-ln -s /datasets/imagenet "$RUN/images"
-IMAGES=/datasets/imagenet/val
-ANNOTATIONS=/datasets/imagenet/meta/val.txt
+export UP_IMAGENET_ROOT=/datasets/imagenet UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
+IMAGES="$UP_IMAGENET_ROOT/val"
+ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
 EVALUATOR=imagenet
 ```
 
@@ -98,7 +98,8 @@ EVALUATOR=imagenet
 ```bash
 NG=4
 python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch \
-  --opts runtime.platform "$PLATFORM" saver.save_dir "$RUN/outputs/checkpoints"
+  --opts runtime.platform "$PLATFORM" \
+  saver.save_dir "$RUN/outputs/checkpoints" saver.results_dir "$RUN/outputs/results"
 ```
 
 ## 6. 推理

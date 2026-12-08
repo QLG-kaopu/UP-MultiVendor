@@ -46,7 +46,14 @@ UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --n
 
 ### 选择任务和数据集
 
-在仓库根目录选择一份 YAML。以下示例使用四卡，数据目录可换成实际路径。
+在仓库根目录选择一份任务 YAML。以下示例使用四卡，数据目录可换成实际路径。
+
+| 任务 | 配置 |
+| --- | --- |
+| 图像分类 | [ResNet50（FAIR）](configs/cls/resnet/res50.yaml) · [YOLO26s](configs/cls/yolo26/yolo26s.yaml) · [ViT-B/16](configs/cls/vision_transformer/vit_b16_224.yaml) |
+| 目标检测 | [YOLOX-S](configs/det/yolox/yolox_small.yaml) · [YOLO26s](configs/det/yolo26/yolo26s.yaml) · [DETR R50](configs/det/detr/detr_r50.yaml) · [YOLO11s](configs/det/yolo11/yolo11s.yaml) |
+
+DETR 和 YOLO26 的源码、数据及权重按实验指南准备。[数据与权重](https://github.com/jingfengou/up-model-verify/blob/main/configs/README.md) · [运行命令](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md#安装与运行)
 
 ```bash
 NG=4
@@ -70,9 +77,9 @@ EVALUATOR=coco
 
 ```bash
 CONFIG="$UP_ROOT/configs/cls/resnet/res50.yaml"
-ln -s "$DATA_DIR/imagenet" "$RUN/images"
-IMAGES="$DATA_DIR/imagenet/val"
-ANNOTATIONS="$DATA_DIR/imagenet/meta/val.txt"
+export UP_IMAGENET_ROOT="$DATA_DIR/imagenet" UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
+IMAGES="$UP_IMAGENET_ROOT/val"
+ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
 EVALUATOR=imagenet
 ```
 

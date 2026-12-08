@@ -35,13 +35,28 @@ jobs:
           python tools/package_yolo26.py --help
           python tools/predict_image.py --help
       - name: Load public YAML configurations
+        env:
+          UP_IMAGENET_ROOT: /tmp/up-config/imagenet
+          UP_FAIR_OUTPUT_ROOT: /tmp/up-config/resnet50
+          COCO_ROOT: /tmp/up-config/coco
+          DETR_SOURCE: /tmp/up-config/detr
+          COCO_YOLO_YAML: /tmp/up-config/coco/coco.yaml
+          YOLO26_DETECT_SOURCE: /tmp/up-config/ultralytics-detect
+          YOLO26_CLASSIFY_SOURCE: /tmp/up-config/ultralytics-classify
+          OBJECTS365_WEIGHTS: /tmp/up-config/yolo26s-objv1-150.pt
+          IMAGENET_ROOT: /tmp/up-config/imagenet
         run: |
           python - <<'PY'
           from pathlib import Path
+
           from up.utils.general.yaml_loader import load_yaml
-          for path in sorted(Path('configs').rglob('*.yaml')):
-              config = load_yaml(str(path))
-              assert isinstance(config, dict), path
+
+          root = Path('configs')
+          assert not (root / 'benchmarks').exists()
+          for path in sorted(root.rglob('*.yaml')):
+              for for_inference in (False, True):
+                  config = load_yaml(path, for_inference=for_inference)
+                  assert 'runtime' in config and 'net' in config, (path, for_inference)
               print(path)
           PY
       - name: Check model plugin registration

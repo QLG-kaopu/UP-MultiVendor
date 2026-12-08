@@ -87,7 +87,7 @@ cd "$RUN"
 
 选择一份任务 YAML，按其 `dataset` 配置放置数据和标注。以下两组设置任选一组。
 
-**目标检测示例**　下载 COCO 数据集，放到 `/datasets/coco`。YOLOX-S 与 DETR（`configs/det/detr/detr_r50.yaml`）均通过当前目录下的 `coco/` 读取数据。[COCO 下载页](https://cocodataset.org/#download)
+**目标检测示例**　下载 COCO 数据集，放到 `/datasets/coco`。YOLOX-S 通过当前目录下的 `coco/` 读取数据。[COCO 下载页](https://cocodataset.org/#download)
 
 ```bash
 CONFIG="$UP_ROOT/configs/det/yolox/yolox_small.yaml"
@@ -101,9 +101,9 @@ EVALUATOR=coco
 
 ```bash
 CONFIG="$UP_ROOT/configs/cls/resnet/res50.yaml"
-ln -s /datasets/imagenet "$RUN/images"
-IMAGES=/datasets/imagenet/val
-ANNOTATIONS=/datasets/imagenet/meta/val.txt
+export UP_IMAGENET_ROOT=/datasets/imagenet UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
+IMAGES="$UP_IMAGENET_ROOT/val"
+ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
 EVALUATOR=imagenet
 ```
 
@@ -113,12 +113,11 @@ EVALUATOR=imagenet
 
 `NG` 为训练卡数，此处以四卡为例。每卡 batch、轮数和学习率取自所选 YAML。
 
-在 910B 上用四卡训练 FP32 DETR R50 时，卷积反向传播可能报 `ACL 507015`。[PR #8](https://github.com/jingfengou/UP-MultiVendor/pull/8) 的四卡验收使用了修复提交 `a3f117a`。
-
 ```bash
 NG=4
 python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch \
-  --opts runtime.platform "$PLATFORM" saver.save_dir "$RUN/outputs/checkpoints"
+  --opts runtime.platform "$PLATFORM" \
+  saver.save_dir "$RUN/outputs/checkpoints" saver.results_dir "$RUN/outputs/results"
 ```
 
 ## 6. 推理
