@@ -8,39 +8,43 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ## 适配结果
 
-| 模型 | 验证指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | C500 首轮相对训练效率 |
-| --- | --- | ---: | ---: | ---: |
-| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38% |
-| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66% |
-| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23% |
+| 模型 | 验证指标 | NVIDIA 精度 | 沐曦 C500 精度（相对 NVIDIA） | 沐曦 C500 首轮相对训练效率 | 昇腾 910B 精度 / 效率 | 寒武纪 MLU590 精度 / 效率 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38% | | |
+| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66% | | |
+| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23% | | |
 
 精度取自主实验的完整训练。效率按四卡同窗口的每步 GPU 计算耗时折算：作者源码 A800 步时 ÷ UP C500 步时 × 19.5/30（FP32 矩阵峰值比）。[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
 
 ## Quickstart
 
+### 镜像与环境
+
+**沐曦 C500** · 从沐曦开发者平台获取实验镜像，启动并进入容器。[C500 安装与运行指南](docs/platform/METAX_C500.md)
+
+**NVIDIA** · 准备配有 CUDA Toolkit 的 PyTorch 环境，可以直接使用本机环境。[NVIDIA 环境安装指南](docs/platform/NVIDIA.md)
+
+**寒武纪 MLU590** · 启动并进入带有配套 `torch_mlu` 的厂商 PyTorch 容器。
+
+**昇腾 910B** · 使用 CANN 8.5.0 官方镜像启动容器，在容器内安装配套 `torch-npu`。[昇腾 910B 安装与运行指南](docs/platform/ASCEND_910B.md)
+
 ### 安装
+
+在上一步进入的容器或 NVIDIA 本机环境中克隆仓库。按平台指南已挂载源码时，直接进入仓库目录。
 
 ```bash
 mkdir -p up-work && cd up-work
 git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
+cd UP-MultiVendor
 ```
-
-**沐曦 C500** · 从沐曦开发者平台获取实验镜像。[C500 安装与运行指南](docs/platform/METAX_C500.md)
-
-**NVIDIA** · 执行 `cd UP-MultiVendor`，在配有 CUDA Toolkit 的 PyTorch 环境中直接[安装 UP](#安装-up)。[新环境安装指南](docs/platform/NVIDIA.md)
-
-**寒武纪 MLU590 · 镜像与环境**
-
-**昇腾 910B** · 使用昇腾 CANN 8.5.0 官方镜像并安装配套 `torch-npu`。[昇腾 910B 安装与运行指南](docs/platform/ASCEND_910B.md)
 
 #### 安装 UP
 
-在仓库根目录、对应平台的 PyTorch 环境中执行。
+在仓库根目录执行。`PLATFORM` 按平台填写 `nvidia`、`metax_cuda`、`ascend_npu` 或 `cambricon_mlu`。
 
 ```bash
+export PLATFORM="${PLATFORM:-nvidia}"  # 其他平台将 nvidia 改为对应注册名
 python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
-# 可选平台：nvidia、metax_cuda、ascend_npu、cambricon_mlu
-export PLATFORM="${PLATFORM:-nvidia}"
 UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
 ```
 
