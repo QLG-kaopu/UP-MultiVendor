@@ -8,11 +8,11 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ## 适配结果
 
-| 模型 | 验证指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | C500 相对训练效率 |
+| 模型 | 验证指标 | NVIDIA 精度 | C500 精度（相对 NVIDIA） | C500 首轮相对训练效率 |
 | --- | --- | ---: | ---: | ---: |
-| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38%（前十轮均值） |
-| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66%（八项优化，首轮） |
-| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23%（卷积 TF32 开启，首轮） |
+| ResNet50（FAIR） | ImageNet-1K Top-1 | 75.448%（A800） | 75.432%（−0.021%） | 84.38% |
+| YOLO26s | COCO AP | 47.310（A100） | 47.037（−0.576%） | 66.66% |
+| DETR R50 | COCO AP | 39.514（A800） | 39.628（+0.288%） | 65.23% |
 
 精度取自主实验的完整训练。效率按四卡同窗口的每步 GPU 计算耗时折算：作者源码 A800 步时 ÷ UP C500 步时 × 19.5/30（FP32 矩阵峰值比）。[具体实验情况](https://github.com/jingfengou/up-model-verify/blob/main/results/main-experiments.md)
 
