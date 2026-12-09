@@ -111,6 +111,12 @@ INFER_OPTS=()
 : "${COCO_ROOT:?请先按平台指南设置 COCO_ROOT}"
 : "${ASSETS:?请先按平台指南设置 ASSETS}"
 CONFIG="$REPO/configs/det/yolo26/yolo26s.yaml"
+
+# 从 AFS wheelhouse 安装 YOLO26 额外依赖。
+python -m pip install --no-index --no-deps \
+  --find-links "$ASSETS/pypi-wheels" --target "$WORK/site-packages" \
+  -r "$REPO/requirements/yolo26.txt"
+
 export YOLO26_DETECT_SOURCE="$ASSETS/verify/vendor/yolo26-detect"
 export OBJECTS365_WEIGHTS="$ASSETS/assets/yolo26s-objv1-150.pt"
 
@@ -164,7 +170,7 @@ IMAGE_LIST="$COCO_ROOT/val2017.txt"
 
 ```bash
 # 按所选模型和卡数启动全量训练。重新训练时先从“选卡和准备运行目录”重新执行。
-cd "$RUN"
+cd "$REPO"
 python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch \
   --opts runtime.platform "$PLATFORM" runtime.expected_world_size "$NG" \
   saver.save_dir "$RUN/checkpoints" saver.results_dir "$RUN/results" \
@@ -183,7 +189,7 @@ head -n 8 "$IMAGE_LIST" | while read -r image_rel _; do
 done
 
 # 在第一张可见卡上批量推理，保存预测和可视化结果。
-cd "$RUN"
+cd "$REPO"
 python -m up inference --config "$CONFIG" --ng 1 --launch pytorch \
   --ckpt "$CKPT" --img_path "$BATCH_IMAGES" --batch-size 8 \
   --output "$RUN/batch-predictions.jsonl" --vis_dir "$RUN/batch-vis" \
