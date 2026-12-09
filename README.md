@@ -18,121 +18,152 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 ## Quickstart
 
-### 镜像与环境
+### 安装 UP
 
-**沐曦 C500** · 从沐曦开发者平台获取实验镜像，启动并进入容器。[C500 安装与运行指南](docs/platform/METAX_C500.md)
-
-**NVIDIA** · 准备配有 CUDA Toolkit 的 PyTorch 环境，可以直接使用本机环境。[NVIDIA 环境安装指南](docs/platform/NVIDIA.md)
-
-**寒武纪 MLU590** · 启动并进入带有配套 `torch_mlu` 的厂商 PyTorch 容器。 [MLU590 安装与运行指南](docs/platform/CAMBRICON_MLU590.md)
-
-**昇腾 910B** · 使用 CANN 8.5.0 官方镜像启动容器，在容器内安装配套 `torch-npu`。[昇腾 910B 安装与运行指南](docs/platform/ASCEND_910B.md)
-
-### 安装
-
-在上一步进入的容器或 NVIDIA 本机环境中克隆仓库。按平台指南已挂载源码时，直接进入仓库目录。
+先按对应平台的指南准备并激活环境，再在同一终端继续。[NVIDIA](docs/platform/NVIDIA.md) · [沐曦 C500](docs/platform/METAX_C500.md) · [昇腾 910B](docs/platform/ASCEND_910B.md) · [寒武纪 MLU590](docs/platform/CAMBRICON_MLU590.md)
 
 ```bash
-mkdir -p up-work && cd up-work
-git clone --depth 1 https://github.com/jingfengou/UP-MultiVendor.git
-cd UP-MultiVendor
+# 创建 AFS 上的源码目录和运行目录。
+: "${UP_ROOT:?请先按平台指南设置 UP_ROOT}"
+: "${ASSETS:?请先按平台指南设置 ASSETS}"
+mkdir -p "$UP_ROOT/code" "$UP_ROOT/runs"
+
+# 创建新目录，从镜像拉取 main。
+REPO_URL=${REPO_URL:-https://ghfast.top/https://github.com/jingfengou/UP-MultiVendor.git}
+WORK=$(mktemp -d "$UP_ROOT/code/up-install.XXXXXX")
+REPO="$WORK/repo"
+git clone --depth 1 -b main "$REPO_URL" "$REPO"
+cd "$REPO"
+
+# 安装 UP 的通用依赖和构建工具。
+python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools>=64,<81'
+
+# 安装依赖
+python -m pip install --no-deps --no-index --find-links "$ASSETS/pypi-wheels" \
+  --target "$WORK/site-packages" -r requirements/yolo26.txt
+
+# 把 UP 和所选平台的仓内算子安装到本次工作目录。
+UP_BUILD_PLATFORM=auto MAX_JOBS=4 python -m pip install \
+  --no-build-isolation --no-deps --target "$WORK/site-packages" .
+
+# 确认本次安装能加载所选平台。
+export PYTHONPATH="$WORK/site-packages${PYTHONPATH:+:$PYTHONPATH}"
+cd "$WORK"
+python -c 'import up; from up.runtime.backend import setup_runtime; print(up.__file__, setup_runtime({}, purpose="inference").platform)'
 ```
 
-#### 安装 UP
+### 选卡和准备运行目录
 
-在仓库根目录执行。`PLATFORM` 按平台填写 `nvidia`、`metax_cuda`、`ascend_npu` 或 `cambricon_mlu`。
+按平台指南设置可见卡。换模型时从这里重新执行。[数据与模型文件](https://github.com/jingfengou/up-model-verify/blob/main/results/artifacts.md)
 
 ```bash
-export PLATFORM="${PLATFORM:-nvidia}"  # 其他平台将 nvidia 改为对应注册名
-python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools<81'
-UP_BUILD_PLATFORM=auto MAX_JOBS=2 python -m pip install --no-build-isolation --no-deps -e .
+# 选择单卡或四卡，创建本次运行目录。
+NG=1  # 四卡时改为 4
+RUN=$(mktemp -d "$UP_ROOT/runs/$PLATFORM.XXXXXX")
+
+# 指定数据集与实验权重目录，重置模型参数。
+export UP_IMAGENET_ROOT="${UP_IMAGENET_ROOT:-$UP_ROOT/datasets/imagenet-1k}"
+export COCO_ROOT="${COCO_ROOT:-$UP_ROOT/datasets/coco2017}"
+CHECKPOINTS=${CHECKPOINTS:-$ASSETS/checkpoints}
+TRAIN_OPTS=()
+INFER_OPTS=()
 ```
 
-### 选择任务和数据集
+### 选择模型
 
-每次运行先在仓库根目录创建输出目录，再选择一个示例。训练使用四卡。
-
-| 任务 | 配置 |
-| --- | --- |
-| 图像分类 | [ResNet50（FAIR）](configs/cls/resnet/res50.yaml) · [YOLO26s](configs/cls/yolo26/yolo26s.yaml) · [ViT-B/16](configs/cls/vision_transformer/vit_b16_224.yaml) |
-| 目标检测 | [YOLO26s](configs/det/yolo26/yolo26s.yaml) · [DETR R50](configs/det/detr/detr_r50.yaml) · [YOLOX-S](configs/det/yolox/yolox_small.yaml) · [YOLO11s](configs/det/yolo11/yolo11s.yaml) |
+**ResNet50**
 
 ```bash
-NG=4
-UP_ROOT=$(pwd -P)
-WORK_DIR=$(cd .. && pwd -P)
-DATA_DIR="$WORK_DIR/data"
-mkdir -p "$WORK_DIR/runs"
-RUN=$(mktemp -d "$WORK_DIR/runs/run.XXXXXX")
-PREDICT_OPTS=()
+# 使用 ImageNet-1K 完整训练配置，90 轮，每卡 batch 64。
+CONFIG="$REPO/configs/cls/resnet/res50.yaml"
+export UP_FAIR_OUTPUT_ROOT="$RUN"
+
+# 使用 A800 上 Top-1 为 75.448% 的权重，从 ImageNet 验证清单选图。
+CKPT="$CHECKPOINTS/resnet50.pth"
+IMAGE_ROOT="$UP_IMAGENET_ROOT/val"
+IMAGE_LIST="$UP_IMAGENET_ROOT/meta/val.txt"
 ```
 
-**目标检测 · YOLO26s**　用实验仓的 `prepare` 下载 COCO 图像和标签、固定版本的 Ultralytics 源码及 Objects365v1 初始权重。准备需要 `curl`、`unzip` 和 `flock`。
+**YOLO26s**
 
 ```bash
-git -C "$WORK_DIR" clone --depth 1 https://github.com/jingfengou/up-model-verify.git
-VERIFY="$WORK_DIR/up-model-verify"
-UP_BENCH_ROOT="$WORK_DIR" bash "$VERIFY/scripts/main_experiment.sh" prepare yolo26-det
-python -m pip install --no-deps -r "$UP_ROOT/requirements/yolo26.txt"
+# 使用 COCO 2017 完整训练配置，70 轮，每卡 batch 32。
+CONFIG="$REPO/configs/det/yolo26/yolo26s.yaml"
+export YOLO26_DETECT_SOURCE="$ASSETS/verify/vendor/yolo26-detect"
+export OBJECTS365_WEIGHTS="$ASSETS/assets/yolo26s-objv1-150.pt"
 
-CONFIG="$UP_ROOT/configs/det/yolo26/yolo26s.yaml"
-export COCO_YOLO_YAML="$DATA_DIR/coco/coco.yaml"
-export YOLO26_DETECT_SOURCE="$VERIFY/vendor/yolo26-detect"
-export OBJECTS365_WEIGHTS="$WORK_DIR/weights/yolo26s-objv1-150.pt"
-export YOLO_CONFIG_DIR="$RUN/yolo-settings" YOLO_AUTOINSTALL=false
+# 准备 Ultralytics 的运行设置和绘图字体。
+export YOLO_AUTOINSTALL=false YOLO_CONFIG_DIR="$RUN/yolo-settings"
 mkdir -p "$YOLO_CONFIG_DIR/Ultralytics"
-curl -fL --retry 3 https://github.com/ultralytics/assets/releases/download/v0.0.0/Arial.ttf \
-  -o "$YOLO_CONFIG_DIR/Ultralytics/Arial.ttf"
-IMAGES="$DATA_DIR/coco/images/val2017"
-ANNOTATIONS="$DATA_DIR/coco/annotations/instances_val2017.json"
-EVALUATOR=coco
-PREDICT_OPTS=(dataset.recipe.conf 0.001)
+cp "$ASSETS/assets/settings/Ultralytics/Arial.ttf" "$YOLO_CONFIG_DIR/Ultralytics/"
+
+# 生成本次训练用的 COCO 配置，指向当前挂载的数据集。
+export COCO_YOLO_YAML="$RUN/coco.yaml"
+awk -v root="$COCO_ROOT" '/^path:/ {$0 = "path: " root} {print}' \
+  "$COCO_ROOT/coco.yaml" > "$COCO_YOLO_YAML"
+
+# 按训练卡数设置全局 batch。
+BATCH=$((32 * NG))
+TRAIN_OPTS=(dataset.recipe.batch "$BATCH"
+            net.official_yolo26-kwargs.recipe.batch "$BATCH"
+            trainer.lr_scheduler.kwargs.batch "$BATCH"
+            "${YOLO26_PLATFORM_TRAIN_OPTS[@]}")
+
+# 使用 A100 上达到 47.310 AP 的权重，从 COCO 验证清单选图。
+CKPT="$CHECKPOINTS/yolo26s.pth"
+IMAGE_ROOT="$COCO_ROOT"
+IMAGE_LIST="$COCO_ROOT/val2017.txt"
+INFER_OPTS=(dataset.recipe.conf 0.001)
 ```
 
-**目标检测 · DETR R50**　可直接使用上面下载的 COCO，也可将 `train2017/`、`val2017/` 和 `annotations/` 放到 `data/coco/`。首次训练会下载 ImageNet 预训练的 ResNet50 骨干权重。[COCO 下载页](https://cocodataset.org/#download)
+**DETR R50**
 
 ```bash
-CONFIG="$UP_ROOT/configs/det/detr/detr_r50.yaml"
-export COCO_ROOT="$DATA_DIR/coco"
-export DETR_SOURCE="$UP_ROOT/up/tasks/det/plugins/detr/official"
-IMAGES="$COCO_ROOT/val2017"
-ANNOTATIONS="$COCO_ROOT/annotations/instances_val2017.json"
-EVALUATOR=coco
+# 使用 COCO 2017 完整训练配置，150 轮，每卡 batch 8。
+CONFIG="$REPO/configs/det/detr/detr_r50.yaml"
+
+# 使用仓库内的 DETR 源码和 ResNet50 骨干的 ImageNet 预训练权重缓存。
+export DETR_SOURCE="$REPO/up/tasks/det/plugins/detr/official"
+export TORCH_HOME="$ASSETS/assets/torch"
+
+# 使用 A800 上达到 39.514 AP 的权重，从 COCO 验证清单选图。
+CKPT="$CHECKPOINTS/detr-r50.pth"
+IMAGE_ROOT="$COCO_ROOT"
+IMAGE_LIST="$COCO_ROOT/val2017.txt"
 ```
 
-**图像分类 · ResNet50**　将 ImageNet-1K 放到 `data/imagenet/`。配置读取 `train/`、`val/` 和 `meta/{train,val}.txt`，每行标注为相对图片路径和类别编号。
+### 全量训练
 
 ```bash
-CONFIG="$UP_ROOT/configs/cls/resnet/res50.yaml"
-export UP_IMAGENET_ROOT="$DATA_DIR/imagenet" UP_FAIR_OUTPUT_ROOT="$RUN/outputs"
-IMAGES="$UP_IMAGENET_ROOT/val"
-ANNOTATIONS="$UP_IMAGENET_ROOT/meta/val.txt"
-EVALUATOR=imagenet
-```
-
-### 训练
-
-```bash
+# 按所选模型和卡数启动全量训练。
 cd "$RUN"
-python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch --opts runtime.platform "$PLATFORM" \
-  saver.save_dir "$RUN/outputs/checkpoints" saver.results_dir "$RUN/outputs/results"
+python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch \
+  --opts runtime.platform "$PLATFORM" runtime.expected_world_size "$NG" \
+  saver.save_dir "$RUN/checkpoints" saver.results_dir "$RUN/results" \
+  "${TRAIN_OPTS[@]}"
 ```
 
-### 单图推理
+### 批量推理
+
+选择模型后可直接用结果表对应的已有权重推理。
 
 ```bash
-CHECKPOINT="$RUN/outputs/checkpoints/ckpt_best.pth"
-IMAGE=$(find -L "$IMAGES" -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -print -quit)  # 可换成自己的图片
-python -m up inference --config "$CONFIG" --ng 1 --launch pytorch --ckpt "$CHECKPOINT" --img_path "$IMAGE" \
-  --output predictions/single.jsonl --vis_dir predictions --opts runtime.platform "$PLATFORM"
-```
+# 从所选模型的验证清单中取前 8 张图。
+BATCH_IMAGES=$(mktemp -d "$RUN/batch-images.XXXXXX")
+head -n 8 "$IMAGE_LIST" | while read -r image_rel _; do
+  cp "$IMAGE_ROOT/$image_rel" "$BATCH_IMAGES/" || exit 1
+done
 
-### 批量推理与评分
+# 在第一张可见卡上批量推理，保存预测和可视化结果。
+cd "$RUN"
+python -m up inference --config "$CONFIG" --ng 1 --launch pytorch \
+  --ckpt "$CKPT" --img_path "$BATCH_IMAGES" --batch-size 8 \
+  --output "$RUN/batch-predictions.jsonl" --vis_dir "$RUN/batch-vis" \
+  --opts runtime.platform "$PLATFORM" "${INFER_OPTS[@]}"
 
-```bash
-python -m up inference --config "$CONFIG" --ckpt "$CHECKPOINT" --img_path "$IMAGES" \
-  --batch-size 8 --output predictions/val.jsonl --opts runtime.platform "$PLATFORM" "${PREDICT_OPTS[@]}"
-python -m up eval "$EVALUATOR" --predictions predictions/val.jsonl --annotations "$ANNOTATIONS"
+# 查看预测条数和可视化文件。
+wc -l "$RUN/batch-predictions.jsonl"
+ls "$RUN/batch-vis"
 ```
 
 ### 新平台适配

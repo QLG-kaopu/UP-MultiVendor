@@ -100,7 +100,7 @@ PY
 | 算子性能 | 用 profiler 确认训练和推理实际调用厂商内核。选模型常用形状，同卡、同精度预热后重复计时，与参考实现比较前向和反向耗时。 |
 | 整网训练与推理 | 单卡检查参数更新、保存恢复、验证与推理。多卡检查集合通信，以及配方用到的 SyncBN、AMP 溢出跳步和恢复。 |
 
-按[快速开始](../../README.md#选择任务和数据集)选择任务 YAML，设置 `CONFIG` 并准备数据。用同一份配置在新平台训练并对一张图片推理。
+按[快速开始](../../README.md#quickstart)选择任务 YAML，设置 `CONFIG` 并准备数据。用同一份配置在新平台训练并对一张图片推理。
 
 ```bash
 python -m up train --config "$CONFIG" --ng 4 --launch pytorch --opts runtime.platform "$PLATFORM"
