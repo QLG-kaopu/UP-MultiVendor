@@ -85,6 +85,10 @@ INFER_OPTS=()
 **ResNet50**
 
 ```bash
+# 清空上一项任务的参数。
+TRAIN_OPTS=()
+INFER_OPTS=()
+
 # 使用 ImageNet-1K 完整训练配置，90 轮，每卡 batch 64。
 : "${UP_IMAGENET_ROOT:?请先按平台指南设置 UP_IMAGENET_ROOT}"
 CONFIG="$REPO/configs/cls/resnet/res50.yaml"
@@ -99,6 +103,10 @@ IMAGE_LIST="$UP_IMAGENET_ROOT/meta/val.txt"
 **YOLO26s**
 
 ```bash
+# 清空上一项任务的参数。
+TRAIN_OPTS=()
+INFER_OPTS=()
+
 # 使用 COCO 2017 完整训练配置，70 轮，每卡 batch 32。
 : "${COCO_ROOT:?请先按平台指南设置 COCO_ROOT}"
 : "${ASSETS:?请先按平台指南设置 ASSETS}"
@@ -133,6 +141,10 @@ INFER_OPTS=(dataset.recipe.conf 0.001)
 **DETR R50**
 
 ```bash
+# 清空上一项任务的参数。
+TRAIN_OPTS=()
+INFER_OPTS=()
+
 # 使用 COCO 2017 完整训练配置，150 轮，每卡 batch 8。
 : "${COCO_ROOT:?请先按平台指南设置 COCO_ROOT}"
 : "${ASSETS:?请先按平台指南设置 ASSETS}"
@@ -151,7 +163,7 @@ IMAGE_LIST="$COCO_ROOT/val2017.txt"
 ### 全量训练
 
 ```bash
-# 按所选模型和卡数启动全量训练。
+# 按所选模型和卡数启动全量训练。重新训练时先从“选卡和准备运行目录”重新执行。
 cd "$RUN"
 python -m up train --config "$CONFIG" --ng "$NG" --launch pytorch \
   --opts runtime.platform "$PLATFORM" runtime.expected_world_size "$NG" \
