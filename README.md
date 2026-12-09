@@ -22,34 +22,45 @@ UP-MultiVendor 是基于 [United Perception（UP）](https://github.com/ModelTC/
 
 先按对应平台的指南准备并激活环境，再在同一终端继续。[NVIDIA](docs/platform/NVIDIA.md) · [沐曦 C500](docs/platform/METAX_C500.md) · [昇腾 910B](docs/platform/ASCEND_910B.md) · [寒武纪 MLU590](docs/platform/CAMBRICON_MLU590.md)
 
+`UP_ROOT` 由你指定，用来存放源码、UP 安装和运行输出。`DATA_ROOT` 由平台指南设置，用来定位已有环境、数据集和实验权重。需要跨容器保留输出时，把 `UP_ROOT` 设在 AFS 路径下。
+
 ```bash
-# 创建 AFS 上的源码目录和运行目录。
-: "${UP_ROOT:?请先按平台指南设置 UP_ROOT}"
-: "${ASSETS:?请先按平台指南设置 ASSETS}"
+# 创建自己的源码目录和运行目录。
+: "${DATA_ROOT:?请先按平台指南设置 DATA_ROOT}"
+: "${UP_ROOT:?请设置你自己的 UP_ROOT}"
 mkdir -p "$UP_ROOT/code" "$UP_ROOT/runs"
 
 # 创建新目录，从镜像拉取 main。
 REPO_URL=${REPO_URL:-https://ghfast.top/https://github.com/jingfengou/UP-MultiVendor.git}
-WORK=$(mktemp -d "$UP_ROOT/code/up-install.XXXXXX")
-REPO="$WORK/repo"
-git clone --depth 1 -b main "$REPO_URL" "$REPO"
-cd "$REPO"
+if [[ -z ${REPO:-} ]]; then
+  WORK=$(mktemp -d "$UP_ROOT/code/up-install.XXXXXX")
+  REPO="$WORK/repo"
+  git clone --depth 1 -b main "$REPO_URL" "$REPO"
+else
+  WORK=${WORK:-$(dirname "$REPO")}
+fi
+cd "$REPO" &&
 
-# 安装 UP 的通用依赖和构建工具。
-python -m pip install -r requirements/runtime.txt 'numpy==1.26.4' packaging ninja wheel 'setuptools>=64,<81'
-
-# 安装依赖
-python -m pip install --no-deps --no-index --find-links "$ASSETS/pypi-wheels" \
-  --target "$WORK/site-packages" -r requirements/yolo26.txt
-
-# 把 UP 和所选平台的仓内算子安装到本次工作目录。
+# 复用已激活环境中的 PyTorch、运行依赖和 YOLO26 依赖。
+# 把当前仓库和所选平台的仓内算子安装到本次工作目录。
 UP_BUILD_PLATFORM=auto MAX_JOBS=4 python -m pip install \
-  --no-build-isolation --no-deps --target "$WORK/site-packages" .
+  --no-build-isolation --no-deps --target "$WORK/site-packages" . &&
 
-# 确认本次安装能加载所选平台。
-export PYTHONPATH="$WORK/site-packages${PYTHONPATH:+:$PYTHONPATH}"
-cd "$WORK"
-python -c 'import up; from up.runtime.backend import setup_runtime; print(up.__file__, setup_runtime({}, purpose="inference").platform)'
+# 确认 UP 来自本次安装目录，并检查所选平台。
+export PYTHONPATH="$WORK/site-packages${PYTHONPATH:+:$PYTHONPATH}" &&
+cd "$WORK" &&
+python - "$WORK/site-packages" <<'PY'
+import sys
+from pathlib import Path
+
+import up
+from up.runtime.backend import setup_runtime
+
+package_file = Path(up.__file__).resolve()
+if not package_file.is_relative_to(Path(sys.argv[1]).resolve()):
+    raise SystemExit(f"加载了其他 UP 安装: {package_file}")
+print(package_file, setup_runtime({}, purpose="inference").platform)
+PY
 ```
 
 ### 选卡和准备运行目录
@@ -61,10 +72,8 @@ python -c 'import up; from up.runtime.backend import setup_runtime; print(up.__f
 NG=1  # 四卡时改为 4
 RUN=$(mktemp -d "$UP_ROOT/runs/$PLATFORM.XXXXXX")
 
-# 指定数据集与实验权重目录，重置模型参数。
-export UP_IMAGENET_ROOT="${UP_IMAGENET_ROOT:-$UP_ROOT/datasets/imagenet-1k}"
-export COCO_ROOT="${COCO_ROOT:-$UP_ROOT/datasets/coco2017}"
-CHECKPOINTS=${CHECKPOINTS:-$ASSETS/checkpoints}
+# 使用平台指南指定的实验权重目录，重置模型参数。
+: "${CHECKPOINTS:?请先按平台指南设置 CHECKPOINTS}"
 TRAIN_OPTS=()
 INFER_OPTS=()
 ```
@@ -75,6 +84,7 @@ INFER_OPTS=()
 
 ```bash
 # 使用 ImageNet-1K 完整训练配置，90 轮，每卡 batch 64。
+: "${UP_IMAGENET_ROOT:?请先按平台指南设置 UP_IMAGENET_ROOT}"
 CONFIG="$REPO/configs/cls/resnet/res50.yaml"
 export UP_FAIR_OUTPUT_ROOT="$RUN"
 
@@ -88,6 +98,8 @@ IMAGE_LIST="$UP_IMAGENET_ROOT/meta/val.txt"
 
 ```bash
 # 使用 COCO 2017 完整训练配置，70 轮，每卡 batch 32。
+: "${COCO_ROOT:?请先按平台指南设置 COCO_ROOT}"
+: "${ASSETS:?请先按平台指南设置 ASSETS}"
 CONFIG="$REPO/configs/det/yolo26/yolo26s.yaml"
 export YOLO26_DETECT_SOURCE="$ASSETS/verify/vendor/yolo26-detect"
 export OBJECTS365_WEIGHTS="$ASSETS/assets/yolo26s-objv1-150.pt"
@@ -120,6 +132,8 @@ INFER_OPTS=(dataset.recipe.conf 0.001)
 
 ```bash
 # 使用 COCO 2017 完整训练配置，150 轮，每卡 batch 8。
+: "${COCO_ROOT:?请先按平台指南设置 COCO_ROOT}"
+: "${ASSETS:?请先按平台指南设置 ASSETS}"
 CONFIG="$REPO/configs/det/detr/detr_r50.yaml"
 
 # 使用仓库内的 DETR 源码和 ResNet50 骨干的 ImageNet 预训练权重缓存。
