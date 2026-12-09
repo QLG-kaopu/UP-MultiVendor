@@ -39,16 +39,18 @@ if [[ -z ${REPO:-} ]]; then
 else
   WORK=${WORK:-$(dirname "$REPO")}
 fi
-cd "$REPO" &&
+cd "$REPO"
 
-# 复用已激活环境中的 PyTorch、运行依赖和 YOLO26 依赖。
+# 安装 UP 的公共运行依赖，保留环境中已有的厂商版 PyTorch。
+python -m pip install -r requirements/runtime.txt
+
 # 把当前仓库和所选平台的仓内算子安装到本次工作目录。
 UP_BUILD_PLATFORM=auto MAX_JOBS=4 python -m pip install \
-  --no-build-isolation --no-deps --target "$WORK/site-packages" . &&
+  --no-build-isolation --no-deps --target "$WORK/site-packages" .
 
 # 确认 UP 来自本次安装目录，并检查所选平台。
-export PYTHONPATH="$WORK/site-packages${PYTHONPATH:+:$PYTHONPATH}" &&
-cd "$WORK" &&
+export PYTHONPATH="$WORK/site-packages${PYTHONPATH:+:$PYTHONPATH}"
+cd "$WORK"
 python - "$WORK/site-packages" <<'PY'
 import sys
 from pathlib import Path
